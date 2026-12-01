@@ -84,6 +84,8 @@ func fakeGh(args []string) int {
 		return 0
 	case strings.HasPrefix(joined, "api --method GET -H Accept: application/vnd.github.raw repos/acme/widgets/contents/"):
 		return fileAt(dir, args)
+	case strings.HasPrefix(joined, "api --method GET repos/acme/widgets/contents/"):
+		return dirAt(dir, args)
 	case strings.HasPrefix(joined, "api --paginate repos/acme/widgets/pulls/") && strings.Contains(joined, "/files?"):
 		// The PR's changed files, as tab-separated name and old name: none
 		// unless the test wrote them.
@@ -123,6 +125,30 @@ func fileAt(dir string, args []string) int {
 		return 1
 	}
 	return serve(dir, file)
+}
+
+// dirAt is a directory of the repository as one ref has it, one entry to a
+// line as name and type: the one the test wrote under
+// $FAKE_GH_DIR/at/<ref>, or GitHub's 404.
+func dirAt(dir string, args []string) int {
+	path := strings.TrimPrefix(args[3], "repos/acme/widgets/contents/")
+	ref := ""
+	if len(args) >= 6 && args[4] == "-f" {
+		ref = strings.TrimPrefix(args[5], "ref=")
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "at", ref, path))
+	if ref == "" || err != nil {
+		fmt.Fprintln(os.Stderr, "gh: Not Found (HTTP 404)")
+		return 1
+	}
+	for _, entry := range entries {
+		kind := "file"
+		if entry.IsDir() {
+			kind = "dir"
+		}
+		fmt.Printf("%s\t%s\n", entry.Name(), kind)
+	}
+	return 0
 }
 
 // latestReviews is what GitHub says landed on a PR: the review named for it

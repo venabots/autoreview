@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/venabots/autoreview/internal/gh"
 	"github.com/venabots/autoreview/internal/prs"
@@ -113,4 +114,23 @@ func (p Picker) write(chosen Review) (string, error) {
 
 func failed(why string) review.RepoReview {
 	return review.RepoReview{Why: sanitize.Line(why)}
+}
+
+// Defined says the default branch defines at least one review. The run
+// asks once, before it starts, to refuse a copy of a skill that would
+// ignore the reviews.
+func Defined(ctx context.Context, run gh.Runner, rc repo.Context) (bool, error) {
+	r := trustedref.Reader{GH: run, Repo: rc}
+	at, err := r.Ref(ctx)
+	if err != nil {
+		return false, err
+	}
+	entries, err := r.List(ctx, Dir, at.Commit)
+	if trustedref.NotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading %s from %s: %w", Dir, at, err)
+	}
+	return slices.ContainsFunc(entries, func(e trustedref.Entry) bool { return e.Name != readme }), nil
 }

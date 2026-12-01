@@ -169,6 +169,10 @@ type Deps struct {
 	// approval stops at a risk. It is nil when the run checks nothing, and
 	// then the review alone rates the risk.
 	Risk func(ctx context.Context, pr prs.PR) review.RiskCheck
+	// Review reads the review the repository defines for one head of a PR.
+	// It is nil when the run reads none, and then every PR gets the
+	// standard review.
+	Review func(ctx context.Context, pr prs.PR) review.RepoReview
 	// Journal takes each event as it happens. It must not block: the
 	// engine calls it from its own goroutine. It may be nil.
 	Journal func(Event)
@@ -252,6 +256,9 @@ type run struct {
 	asks map[int]queue.Ask
 	// risks is what each PR's risk script said, for the head it rated.
 	risks map[int]riskAsk
+	// reviews is the repository's review for each PR, for the head it was
+	// read at.
+	reviews map[int]reviewAsk
 	// idle counts the looks in a row that found nothing to review.
 	// passEnded says a pass ended since the last look: the look straight
 	// after a pass is not idle, it is the first chance to see an answer.
@@ -330,13 +337,16 @@ func (e *Engine) handle(w workers, r run, in input) run {
 		return e.quit(w, r)
 	case listed:
 		r.pending--
-		r = e.askRisks(w, e.askRebases(w, e.withListing(r, in)))
+		r = e.askReviews(w, e.askRisks(w, e.askRebases(w, e.withListing(r, in))))
 	case rebaseAnswered:
 		r.pending--
 		return e.rebaseAnswered(r, in)
 	case riskChecked:
 		r.pending--
 		return riskCheckedInto(r, in)
+	case reviewPicked:
+		r.pending--
+		return reviewPickedInto(r, in)
 	case mineListed:
 		r.pending--
 		return e.mineListed(w, r, in)

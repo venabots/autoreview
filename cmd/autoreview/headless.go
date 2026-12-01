@@ -25,6 +25,7 @@ import (
 	"github.com/venabots/autoreview/internal/rebase"
 	"github.com/venabots/autoreview/internal/repo"
 	"github.com/venabots/autoreview/internal/review"
+	"github.com/venabots/autoreview/internal/reviews"
 	"github.com/venabots/autoreview/internal/riskcheck"
 	"github.com/venabots/autoreview/internal/rundir"
 	"github.com/venabots/autoreview/internal/sanitize"
@@ -124,6 +125,9 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 		// token named for it.
 		deps.Risk = riskcheck.Checker{GH: gh.Exec, Repo: rc, Dir: prepared.run.Root, Environ: os.Environ(), Token: riskToken, Run: riskcheck.Exec}.Check
 	}
+	// The default branch's own review of a PR tells its reviewers what to
+	// look for, and may narrow what they post.
+	deps.Review = reviews.Picker{GH: gh.Exec, Repo: rc, Dir: prepared.run.Root}.Pick
 	if !cfg.NoPost {
 		// --no-post promises to leave the PR alone, the reaction too.
 		deps.Marks = marks.New(gh.Exec, rc.Owner, rc.Name)
@@ -208,7 +212,12 @@ func prepare(cfg cli.Config, rc repo.Context) (prepared, error) {
 		return prepared{}, err
 	}
 	if builtIn {
-		if p, err = withVerdictCopies(p, cfg, source, rc.Root); err != nil {
+		repoReviews, err := reviews.Defined(context.Background(), gh.Exec, rc)
+		if err != nil {
+			// Each PR's own read fails the same way and holds its approval.
+			p.notes = append(p.notes, "could not ask GitHub for the repository's reviews: "+sanitize.Line(err.Error()))
+		}
+		if p, err = withVerdictCopies(p, cfg, source, rc.Root, repoReviews); err != nil {
 			return prepared{}, err
 		}
 	}

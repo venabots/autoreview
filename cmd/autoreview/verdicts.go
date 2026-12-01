@@ -9,6 +9,7 @@ import (
 
 	"github.com/venabots/autoreview/internal/cli"
 	"github.com/venabots/autoreview/internal/review"
+	"github.com/venabots/autoreview/internal/reviews"
 	"github.com/venabots/autoreview/internal/session"
 	"github.com/venabots/autoreview/internal/skills"
 	"github.com/venabots/autoreview/internal/task"
@@ -97,6 +98,24 @@ func runLevels(cfg cli.Config) ([]review.Verdicts, review.Risk) {
 	return out, ceiling
 }
 
+// reviewFileCopies refuses a copy of a skill that reviews and does not know
+// --review-file, when the repository defines reviews. It would review an
+// ADR as code. Under --no-post the review runs panel-review alone.
+func reviewFileCopies(cfg cli.Config, o review.Orchestrator, source skills.Source, repoRoot string) error {
+	names := []string{"auto-review", "recheck-pr", "panel-review"}
+	if cfg.NoPost {
+		names = []string{"panel-review"}
+	}
+	roots := task.SkillRoots(o, os.Getenv("HOME"), os.Getenv("CODEX_HOME"), session.ConfigDir(os.Getenv), repoRoot)
+	for _, name := range names {
+		if path, ok := copyThatRuns(o, name, roots, source); ok && !mentions(path, review.ReviewFileFlag) {
+			return fmt.Errorf("the repository defines reviews in %s, but %s does not know %s; update that copy of %s, or remove it so the bundled one runs",
+				reviews.Dir, path, review.ReviewFileFlag, name)
+		}
+	}
+	return nil
+}
+
 // copyThatRuns is the SKILL.md the agent reads for name. It is false for
 // the bundled copy, and for a skill that is not there at all, which the
 // check for missing skills reports.
@@ -126,14 +145,23 @@ func mentions(path, word string) bool {
 // will run. A fallback the person named must know the option, as the
 // orchestrator must. An automatic one that does not is dropped with the
 // reason, as one that lacks the skills is.
-func withVerdictCopies(p prepared, cfg cli.Config, source skills.Source, repoRoot string) (prepared, error) {
-	if err := verdictCopies(cfg, cfg.Orchestrator, source, repoRoot); err != nil {
+func withVerdictCopies(p prepared, cfg cli.Config, source skills.Source, repoRoot string, repoReviews bool) (prepared, error) {
+	copies := func(o review.Orchestrator) error {
+		if err := verdictCopies(cfg, o, source, repoRoot); err != nil {
+			return err
+		}
+		if !repoReviews {
+			return nil
+		}
+		return reviewFileCopies(cfg, o, source, repoRoot)
+	}
+	if err := copies(cfg.Orchestrator); err != nil {
 		return prepared{}, err
 	}
 	if p.fallback == nil {
 		return p, nil
 	}
-	err := verdictCopies(cfg, *p.fallback, source, repoRoot)
+	err := copies(*p.fallback)
 	switch {
 	case err == nil:
 		return p, nil
