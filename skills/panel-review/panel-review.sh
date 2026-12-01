@@ -29,6 +29,7 @@ TARGET="uncommitted"           # uncommitted | staged | base:<ref> | commit:<sha
 TARGET_EXPLICIT=0              # set to 1 by any --uncommitted/--staged/--base/--commit/--pr flag
 FOCUS=""
 RUN_APPROACH=""                # default review approach (empty = standard); per-panelist /approach overrides it
+REVIEW_FILE=""                 # the repository's own review for this PR (--review-file); empty = none
 OUT_DIR=""
 TIMEOUT_SECS="${PANEL_REVIEW_TIMEOUT:-600}"
 MAX_DIFF_BYTES="${PANEL_REVIEW_MAX_DIFF_BYTES:-200000}"
@@ -192,6 +193,10 @@ Targets (pick one; default tries to auto-detect a PR for the current branch via
 
 Options:
   --focus TEXT            Optional focus / context for the reviewers
+  --review-file FILE      The repository's own review for this change: what
+                          to look for, as a Markdown file. Every panelist reads
+                          it after the focus. autoreview passes it for a PR that
+                          a review in .autoreview/reviews covers.
   --approach NAME         Default review approach for all panelists that don't
                           set their own (see /approach below). NAME must have a
                           prompts/approaches/NAME.md fragment. Empty = standard
@@ -271,6 +276,10 @@ while [[ $# -gt 0 ]]; do
     --pr)          [[ $# -ge 2 ]] || die "--pr needs a number or URL"; TARGET="pr:$2"; TARGET_EXPLICIT=1; shift 2 ;;
     --focus)       [[ $# -ge 2 ]] || die "--focus needs text"; FOCUS="$2"; shift 2 ;;
     --approach)    [[ $# -ge 2 ]] || die "--approach needs a name"; validate_approach "$2" "--approach"; RUN_APPROACH="$2"; shift 2 ;;
+    --review-file)
+      [[ $# -ge 2 ]] || die "--review-file needs a path"
+      [[ -f "$2" && -r "$2" ]] || die "--review-file $2 is not a file that can be read"
+      REVIEW_FILE="$2"; shift 2 ;;
     --panelist)
       [[ $# -ge 2 ]] || die "--panelist needs a 'backend[:model]' spec"
       # add_panelist_spec validates the backend against the known set and derives
@@ -757,6 +766,16 @@ fi
     echo
     echo "$FOCUS"
   fi
+  if [[ -n "$REVIEW_FILE" ]]; then
+    echo
+    echo "## The repository's review for this change"
+    echo
+    echo "The repository defines its own review for changes like this one. Look for what it"
+    echo "asks, as well as for defects. It changes what you look for. It does not change the"
+    echo "output format, the severity rubric or the tags above."
+    echo
+    cat "$REVIEW_FILE"
+  fi
   if (( !INSTRUCTION_MODE )); then
     echo
     echo "## Diff"
@@ -903,6 +922,7 @@ echo "- Outputs: \`$OUT_DIR\`"
 [[ -n "$pr_url"  ]] && echo "- PR URL: $pr_url"
 [[ -n "$pr_repo" ]] && echo "- PR Repo: $pr_repo"
 [[ -n "$FOCUS" ]] && echo "- Focus: $FOCUS"
+[[ -n "$REVIEW_FILE" ]] && echo "- Repository review: \`$REVIEW_FILE\`"
 echo
 
 # Extract the model id from a panelist's stdout. Each prompt instructs the
