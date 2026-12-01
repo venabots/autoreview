@@ -132,6 +132,12 @@ above it, the event is `COMMENT` with the body
 the synthesized Risk in lower case, or `unknown`. A blocking finding still
 requests changes (rule 4). With no `--max-risk`, the Risk does not hold an approval.
 
+`--review-file FILE` is an option of `panel-review`. Pass it on unchanged.
+`autoreview` adds it when the repository defines its own review for the PR,
+such as an ADR review. The file says what the reviewers look for. It does not
+change the gate or the verdict; `autoreview` narrows the verdict with
+`--verdicts` when the repository's review asks for that.
+
 ## The pipeline
 
 ### 1. Review — run `panel-review` (kept separate)

@@ -94,6 +94,9 @@ func nowLines(row reviewRow, f facts) []line {
 		if first := row.job.First; first != nil {
 			by += " after " + first.Orchestrator.Label() + " failed"
 		}
+		if named := words.RepoReview(row.job.Review); named != "" {
+			by += " · " + named
+		}
 		return []line{note(report.Progress(*row.job, f.now)+" · "+by, spinnerStyle), note("x x stops it", dimStyle)}
 	case row.job != nil && row.job.State == engine.JobQueued && row.job.First != nil:
 		return []line{note(fmt.Sprintf("queued · %s failed; waiting for a slot to retry with %s",
@@ -114,6 +117,9 @@ func nowLines(row reviewRow, f facts) []line {
 // lastReview is what the newest finished review of the PR found.
 func lastReview(job engine.Job, f facts) []line {
 	lines := []line{{styled("LAST REVIEW", headingStyle)}, field("result", resultWord(job))}
+	if named := words.RepoReview(job.Review); named != "" {
+		lines = append(lines, field("uses", word{"the " + named, plainStyle}))
+	}
 	if job.Error != "" {
 		lines = append(lines, field("error", word{sanitize.Line(job.Error), redStyle}))
 	}
