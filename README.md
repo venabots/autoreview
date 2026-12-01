@@ -331,6 +331,50 @@ autoreview. What keeps a PR's author out of the script is that it is read from
 the default branch, and out of what the script reads, that it reads it at
 `$AUTOREVIEW_TRUSTED_REF`.
 
+**Repository reviews.** A plain code review asks the wrong questions of an
+architecture decision record or a migration. A repository can define its own
+reviews: one file for each, in `.autoreview/reviews/` on its default branch.
+
+```markdown
++++
+paths = ["docs/adr/**", "docs/decisions/**"]
+verdicts = "request-changes-only"
++++
+
+## ADR review
+
+Judge the decision, not the prose. ...
+```
+
+- The file name is the review's name: `adr.md` is the `adr` review. Use lower
+  case letters, digits and `-`. A `README.md` in the directory is not a review.
+- `paths` is the globs the review covers, from the repository root. `*` matches
+  inside one directory, and `**` matches any number of directories. A glob that
+  starts with `!` takes paths out.
+- `verdicts` is optional. It takes the values of `review.verdicts`. It narrows
+  the level that the settings give the PR, and never widens it. Without it, the
+  review gives the verdicts it would give anyway.
+- The body is what the reviewers look for. Every panelist reads it after the
+  focus, and the synthesis reads it too.
+
+A PR gets a review only when the review covers every path the PR changes, and
+the old path of a rename too. A PR that changes an ADR and code gets the
+standard review, so one ADR file cannot soften the review of the code beside it.
+A PR that no review covers gets the standard review.
+
+The run reads the reviews at the commit the default branch is at, once for each
+head of each PR, as it reads the risk script. A PR cannot change the review it
+is judged by, and a PR that edits `.autoreview/reviews` is judged by the copy
+before it. A mistake in a review file, two reviews that cover one PR, or a
+directory that GitHub does not serve give the standard review without the
+approval, and the log says why. Before a run starts in a repository that defines
+reviews, it refuses an installed copy of `auto-review`, `recheck-pr` or
+`panel-review` that does not know `--review-file`.
+
+[`docs/reviews/`](docs/reviews) has four reviews to copy: `adr`, `docs`,
+`migration` and `infra`. Their globs do not overlap. Edit them to fit the
+repository.
+
 **Panel models.** A review hands `panel.panelists` to `panel-review` through
 `$PANEL_REVIEW_PANELISTS`, unless you set that variable yourself. Name at least
 2, because `auto-review` approves only when several models review. With codex as
@@ -473,21 +517,21 @@ autoreview doctor --no-probe   # read the ledger only; spends nothing
 
 ## Troubleshooting
 
-| You see                                   | Cause and fix                                                                                                                                                                                                                            |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `note: ... shadow the staged copies`      | Your installed skills run, not the built-in ones. They can be older. Delete them, or link them to a checkout.                                                                                                                            |
-| `fallback: none (codex is not installed)` | There is no second provider to retry a failed review. Install `codex` (or `claude`).                                                                                                                                                     |
-| `You've hit your session limit`           | The provider hit a usage limit. The fallback retries the review once under the other provider.                                                                                                                                           |
-| A PR is not reviewed                      | Its CI is failing or pending, it sits on another open PR, or nothing changed since your last review. `--skip-wait-for-ci` and `--stacked` remove the first two holds.                                                                    |
-| VERDICT says `changes requested`          | A finding above LOW held up. A branch that requires reviews cannot merge until a later pass approves, which happens when the author fixes or explains every finding.                                                                     |
+| You see                                   | Cause and fix                                                                                                                                                                                                                                                                          |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `note: ... shadow the staged copies`      | Your installed skills run, not the built-in ones. They can be older. Delete them, or link them to a checkout.                                                                                                                                                                          |
+| `fallback: none (codex is not installed)` | There is no second provider to retry a failed review. Install `codex` (or `claude`).                                                                                                                                                                                                   |
+| `You've hit your session limit`           | The provider hit a usage limit. The fallback retries the review once under the other provider.                                                                                                                                                                                         |
+| A PR is not reviewed                      | Its CI is failing or pending, it sits on another open PR, or nothing changed since your last review. `--skip-wait-for-ci` and `--stacked` remove the first two holds.                                                                                                                  |
+| VERDICT says `changes requested`          | A finding above LOW held up. A branch that requires reviews cannot merge until a later pass approves, which happens when the author fixes or explains every finding.                                                                                                                   |
 | VERDICT says `commented`                  | No decision: fewer than 75% of the panel answered (often one provider is down), or the author pushed during the review (a clean merge of the base does not count). The first line of the review on the PR says why. The PR is reviewed again after its rest, at most 3 times in a run. |
-| VERDICT says `nothing posted`             | The review finished with nothing to submit, or GitHub has no record of a submission. It is not a rejection.                                                                                                                              |
-| A codex run refuses to start              | The skills are not in `~/.agents/skills/`. See [Review skills](#review-skills).                                                                                                                                                          |
-| A Maintain key says a skill is missing    | `babysit-pr` or `sync-main` is not installed where your orchestrator looks. See [Review skills](#review-skills).                                                                                                                         |
-| A task says the PR is from a fork         | Its branch is not on `origin`, so no worktree can be made for it here.                                                                                                                                                                   |
-| You cannot select text in the view        | Drag in the right pane to copy its text. For any other text, press `m` to give the mouse back to the terminal.                                                                                                                           |
-| `--continue` reviews fresh                | Another process still holds that session.                                                                                                                                                                                                |
-| You need to know why a review failed      | Read `pr-N.log` in the logs directory the run prints. In the view, press `l`.                                                                                                                                                            |
+| VERDICT says `nothing posted`             | The review finished with nothing to submit, or GitHub has no record of a submission. It is not a rejection.                                                                                                                                                                            |
+| A codex run refuses to start              | The skills are not in `~/.agents/skills/`. See [Review skills](#review-skills).                                                                                                                                                                                                        |
+| A Maintain key says a skill is missing    | `babysit-pr` or `sync-main` is not installed where your orchestrator looks. See [Review skills](#review-skills).                                                                                                                                                                       |
+| A task says the PR is from a fork         | Its branch is not on `origin`, so no worktree can be made for it here.                                                                                                                                                                                                                 |
+| You cannot select text in the view        | Drag in the right pane to copy its text. For any other text, press `m` to give the mouse back to the terminal.                                                                                                                                                                         |
+| `--continue` reviews fresh                | Another process still holds that session.                                                                                                                                                                                                                                              |
+| You need to know why a review failed      | Read `pr-N.log` in the logs directory the run prints. In the view, press `l`.                                                                                                                                                                                                          |
 
 ## Try it without a real review
 
