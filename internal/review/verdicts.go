@@ -84,3 +84,21 @@ func verdictOption(r Request) string {
 	}
 	return VerdictsFlag + " " + r.Verdicts.String()
 }
+
+// Narrowed is the level that allows only what both levels allow. A
+// repository's review narrows the level the run gives a PR with it: it can
+// hold back the approval of an ADR, and it cannot give back an approval the
+// person's settings took away.
+func (v Verdicts) Narrowed(by Verdicts) Verdicts {
+	approves := v.Approves() && by.Approves()
+	requests := v.RequestsChanges() && by.RequestsChanges()
+	switch {
+	case approves && requests:
+		return VerdictsAll
+	case approves:
+		return VerdictsApproveOnly
+	case requests:
+		return VerdictsRequestChangesOnly
+	}
+	return VerdictsCommentOnly
+}
