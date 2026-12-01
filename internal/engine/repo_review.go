@@ -3,6 +3,8 @@ package engine
 import (
 	"fmt"
 	"maps"
+	"slices"
+	"strings"
 
 	"github.com/venabots/autoreview/internal/prs"
 	"github.com/venabots/autoreview/internal/review"
@@ -101,4 +103,22 @@ func withRepoReview(verdicts review.Verdicts, ceiling review.Risk, picked review
 		ceiling = review.RiskNone
 	}
 	return verdicts, ceiling
+}
+
+// narrowedNote says why a PR got a narrower level than its own review
+// gives, or "": reviews that cover only part of it narrowed the level, and
+// a person who sees the review hold back an approval must learn why. A
+// level the review did not change gets no note, so the note never blames
+// a review for what the person's own settings set.
+func narrowedNote(pr int, picked review.RepoReview, held bool, before, after review.Verdicts) string {
+	partial := slices.DeleteFunc(slices.Clone(picked.NarrowedBy), func(name string) bool { return name == picked.Name })
+	if held || before == after || len(partial) == 0 {
+		return ""
+	}
+	which := "the standard review"
+	if picked.Name != "" {
+		which = "the " + picked.Name + " review"
+	}
+	return fmt.Sprintf("PR #%d gets %s at %s: the %s review covers part of it",
+		pr, which, after, strings.Join(partial, " and "))
 }

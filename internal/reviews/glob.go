@@ -12,27 +12,37 @@ const doubleStar = "**"
 // matchGlob says the glob matches the path, one segment at a time, as
 // path.Match matches one segment. ** stands for any number of whole
 // segments, none included, so **/*.md matches README.md at the top too.
+//
+// It fills a table of which glob suffix matches which path suffix, so a
+// glob with many ** segments costs the product of the two lengths. A
+// backtracking match costs the path length to the power of the ** count,
+// and a repository's glob could hold the look for minutes.
 func matchGlob(glob, name string) bool {
-	return matchSegments(strings.Split(glob, "/"), strings.Split(name, "/"))
+	g, n := strings.Split(glob, "/"), strings.Split(name, "/")
+	next := make([]bool, len(n)+1)
+	next[len(n)] = true
+	for gi := len(g) - 1; gi >= 0; gi-- {
+		row := make([]bool, len(n)+1)
+		for ni := len(n); ni >= 0; ni-- {
+			row[ni] = segmentStep(g[gi], n, ni, row, next)
+		}
+		next = row
+	}
+	return next[0]
 }
 
-func matchSegments(glob, name []string) bool {
-	if len(glob) == 0 {
-		return len(name) == 0
+// segmentStep says glob segment seg, then the rest of the glob (next),
+// matches the path from segment ni on. row holds the answers for this
+// segment from ni+1 on.
+func segmentStep(seg string, n []string, ni int, row, next []bool) bool {
+	if seg == doubleStar {
+		return next[ni] || ni < len(n) && row[ni+1]
 	}
-	if glob[0] == doubleStar {
-		for skip := 0; skip <= len(name); skip++ {
-			if matchSegments(glob[1:], name[skip:]) {
-				return true
-			}
-		}
+	if ni == len(n) {
 		return false
 	}
-	if len(name) == 0 {
-		return false
-	}
-	ok, err := path.Match(glob[0], name[0])
-	return err == nil && ok && matchSegments(glob[1:], name[1:])
+	ok, err := path.Match(seg, n[ni])
+	return err == nil && ok && next[ni+1]
 }
 
 // checkGlob refuses a glob that no changed path could match as the person

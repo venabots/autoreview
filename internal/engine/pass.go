@@ -109,7 +109,11 @@ func (e *Engine) queued(row queue.Row, dir string, r run) job {
 	if held {
 		e.journal(Noted{Text: why})
 	}
+	before := verdicts
 	verdicts, ceiling = withRepoReview(verdicts, ceiling, picked, held)
+	if note := narrowedNote(row.PR.Number, picked, held, before, verdicts); note != "" {
+		e.journal(Noted{Text: note})
+	}
 	return job{head: row.PR.Head, view: Job{
 		PR:           row.PR.Number,
 		Title:        row.PR.Title,

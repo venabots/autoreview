@@ -41,6 +41,17 @@ func TestTheRepositorysReviewReachesTheReviewerAndNarrowsItsLevel(t *testing.T) 
 		{"a review that narrows the level", func() review.RepoReview {
 			return review.RepoReview{Name: "adr", File: adrPrompt, Verdicts: commentOnly()}
 		}, []string{`--verdicts comment-only --review-file "` + adrPrompt + `"`}, nil, "adr", ""},
+		{"the standard review that a partial review narrows", func() review.RepoReview {
+			return review.RepoReview{Standard: true, Verdicts: commentOnly(), NarrowedBy: []string{"migration"}}
+		}, []string{"--verdicts comment-only"}, []string{"--review-file"}, "",
+			"PR #9 gets the standard review at comment-only: the migration review covers part of it"},
+		{"a review that a partial review narrows", func() review.RepoReview {
+			return review.RepoReview{Name: "docs", File: adrPrompt, Verdicts: commentOnly(), NarrowedBy: []string{"migration"}}
+		}, []string{"--verdicts comment-only --review-file"}, nil, "docs",
+			"PR #9 gets the docs review at comment-only: the migration review covers part of it"},
+		{"a review that narrows only itself", func() review.RepoReview {
+			return review.RepoReview{Name: "adr", File: adrPrompt, Verdicts: commentOnly(), NarrowedBy: []string{"adr"}}
+		}, []string{"--verdicts comment-only"}, nil, "adr", ""},
 		{"a failed read", func() review.RepoReview {
 			return review.RepoReview{Why: "reading .autoreview/reviews from main: HTTP 503"}
 		},
@@ -70,7 +81,7 @@ func TestTheRepositorysReviewReachesTheReviewerAndNarrowsItsLevel(t *testing.T) 
 				t.Errorf("%s: the job's review is %q, want %q", c.name, got, c.review)
 			}
 			held := slices.ContainsFunc(b.notes(), func(n string) bool { return strings.HasPrefix(n, "PR #9 waits") })
-			if held != (c.note != "") || c.note != "" && !slices.Contains(b.notes(), c.note) {
+			if held != strings.HasPrefix(c.note, "PR #9 waits") || c.note != "" && !slices.Contains(b.notes(), c.note) {
 				t.Errorf("%s: notes %q, want %q", c.name, b.notes(), c.note)
 			}
 			b.reviewer.finish(t, 9, 0, answer(9, "commented"))

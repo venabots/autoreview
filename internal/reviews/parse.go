@@ -70,7 +70,8 @@ func Parse(file string, raw []byte) (Review, error) {
 	if len(raw) > MaxBytes {
 		return Review{}, fmt.Errorf("%s holds %d bytes; a review holds %d at most", file, len(raw), MaxBytes)
 	}
-	head, body, err := split(string(bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n"))))
+	text := bytes.TrimPrefix(bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n")), []byte("\uFEFF"))
+	head, body, err := split(string(text))
 	if err != nil {
 		return Review{}, fmt.Errorf("%s: %w", file, err)
 	}

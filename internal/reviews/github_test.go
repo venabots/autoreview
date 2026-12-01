@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,6 +123,32 @@ func TestAPRNoReviewCoversGetsTheStandardReview(t *testing.T) {
 				t.Errorf("wrote %d files for the standard review", len(entries))
 			}
 		})
+	}
+}
+
+// A PR that changes an ADR and code gets the standard prompt, and the ADR
+// review's level still narrows it.
+func TestAMixedPRGetsTheStandardPromptAtTheNarrowerLevel(t *testing.T) {
+	got := picker(t, withADR().with(files, ok("docs/adr/0001.md\t\nmain.go\t\n"))).Pick(context.Background(), pr9())
+	if !got.Standard || got.File != "" || got.Verdicts == nil || *got.Verdicts != review.VerdictsCommentOnly || !slices.Equal(got.NarrowedBy, []string{"adr"}) {
+		t.Errorf("Pick = %+v, want the standard review at comment-only, narrowed by adr", got)
+	}
+}
+
+// A directory that holds only a README defines no review. Anything else in
+// it counts: a stray file fails each PR's read, so the run asks for copies
+// that know --review-file as it would for a real review.
+func TestAnythingButAReadmeDefinesAReview(t *testing.T) {
+	for listing, want := range map[string]bool{
+		"README.md\tfile\n":               false,
+		"old\tdir\nnotes.txt\tfile\n":     true,
+		"README.md\tfile\nadr.md\tfile\n": true,
+	} {
+		g := withADR().with(at(Dir, trustedCommit), ok(listing))
+		got, err := Defined(context.Background(), g.run, repo.Context{Owner: "acme", Name: "widgets"})
+		if err != nil || got != want {
+			t.Errorf("Defined(%q) = %v %v, want %v", listing, got, err, want)
+		}
 	}
 }
 

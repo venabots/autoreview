@@ -2,10 +2,11 @@
 paths = [
   "**/*.md",
   "**/*.mdx",
-  "docs/**",
+  "**/*.rst",
   "!docs/adr/**",
   "!docs/decisions/**",
   "!**/migrations/**",
+  "!**/db/migrate/**",
   "!.github/**",
   "!.autoreview/**",
 ]

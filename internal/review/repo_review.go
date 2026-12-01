@@ -19,8 +19,12 @@ type RepoReview struct {
 	Name string
 	// File is where the review's prompt was written for the reviewers.
 	File string
-	// Verdicts is the level the review allows, or nil to keep the run's.
+	// Verdicts is the level the reviews that cover the PR allow, or nil to
+	// keep the run's. A review that covers only some of the PR's paths
+	// narrows it too, so the standard review can carry one.
 	Verdicts *Verdicts
+	// NarrowedBy is the reviews whose verdicts set Verdicts.
+	NarrowedBy []string
 	// Why is why the read failed, sanitized, or "".
 	Why string
 }

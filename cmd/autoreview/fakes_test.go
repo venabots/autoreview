@@ -131,6 +131,10 @@ func fileAt(dir string, args []string) int {
 // line as name and type: the one the test wrote under
 // $FAKE_GH_DIR/at/<ref>, or GitHub's 404.
 func dirAt(dir string, args []string) int {
+	if os.Getenv("FAKE_GH_DIRS_DOWN") != "" {
+		fmt.Fprintln(os.Stderr, "gh: Server Error (HTTP 503)")
+		return 1
+	}
 	path := strings.TrimPrefix(args[3], "repos/acme/widgets/contents/")
 	ref := ""
 	if len(args) >= 6 && args[4] == "-f" {

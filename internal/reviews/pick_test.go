@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/venabots/autoreview/internal/review"
 )
 
 func defined(name string, paths ...string) Review {
@@ -75,5 +77,31 @@ func TestPickDoesNotChangeItsArguments(t *testing.T) {
 	_, _, _ = Pick(set, changed)
 	if !slices.EqualFunc(set, before, func(a, b Review) bool { return a.Name == b.Name && slices.Equal(a.Paths, b.Paths) }) || !slices.Equal(changed, beforeChanged) {
 		t.Errorf("Pick changed its arguments: %v %v", set, changed)
+	}
+}
+
+// A review that covers only some of a PR's paths does not give its prompt,
+// and its verdicts still apply: the code beside a migration must not
+// release the migration review's hold on the approval.
+func TestAReviewThatCoversPartOfAPRStillNarrowsItsLevel(t *testing.T) {
+	request := review.VerdictsRequestChangesOnly
+	comment := review.VerdictsCommentOnly
+	migration := defined("migration", "**/migrations/**")
+	migration.Verdicts = &request
+	adr := defined("adr", "docs/adr/**")
+	adr.Verdicts = &comment
+	docs := defined("docs", "**/*.md", "!docs/adr/**")
+	set := []Review{migration, adr, docs}
+
+	level, names := Narrowing(set, []string{"db/migrations/0042.sql", "db/model.go"})
+	if level == nil || *level != request || !slices.Equal(names, []string{"migration"}) {
+		t.Errorf("a migration with code: %v %q, want request-changes-only by migration", level, names)
+	}
+	level, names = Narrowing(set, []string{"db/migrations/0042.sql", "docs/adr/0007.md"})
+	if level == nil || *level != comment || !slices.Equal(names, []string{"migration", "adr"}) {
+		t.Errorf("a migration with an ADR: %v %q, want comment-only by both", level, names)
+	}
+	if level, names := Narrowing(set, []string{"README.md", "main.go"}); level != nil || names != nil {
+		t.Errorf("no review with verdicts covers it: %v %q", level, names)
 	}
 }

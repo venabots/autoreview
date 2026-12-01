@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,8 +9,10 @@ import (
 	"strings"
 
 	"github.com/venabots/autoreview/internal/cli"
+	"github.com/venabots/autoreview/internal/prs"
 	"github.com/venabots/autoreview/internal/review"
 	"github.com/venabots/autoreview/internal/reviews"
+	"github.com/venabots/autoreview/internal/sanitize"
 	"github.com/venabots/autoreview/internal/session"
 	"github.com/venabots/autoreview/internal/skills"
 	"github.com/venabots/autoreview/internal/task"
@@ -108,12 +111,76 @@ func reviewFileCopies(cfg cli.Config, o review.Orchestrator, source skills.Sourc
 	}
 	roots := task.SkillRoots(o, os.Getenv("HOME"), os.Getenv("CODEX_HOME"), session.ConfigDir(os.Getenv), repoRoot)
 	for _, name := range names {
-		if path, ok := copyThatRuns(o, name, roots, source); ok && !mentions(path, review.ReviewFileFlag) {
-			return fmt.Errorf("the repository defines reviews in %s, but %s does not know %s; update that copy of %s, or remove it so the bundled one runs",
-				reviews.Dir, path, review.ReviewFileFlag, name)
+		path, ok := copyThatRuns(o, name, roots, source)
+		if !ok {
+			continue
+		}
+		if word, known := knowsReviews(path, name); !known {
+			return staleCopyError{fmt.Errorf("the repository defines reviews in %s, but %s does not know %s; update that copy of %s, or remove it so the bundled one runs",
+				reviews.Dir, path, word, name)}
 		}
 	}
 	return nil
+}
+
+// staleCopyError is a copy that cannot read the repository's reviews. The
+// run says more about it when it could not ask GitHub for the reviews, and
+// says nothing more about an error the settings file caused.
+type staleCopyError struct{ error }
+
+func (e staleCopyError) Unwrap() error { return e.error }
+
+// knowsReviews says the copy at path knows what a repository's review can
+// send it, or the first word it does not know. A review's verdicts can
+// narrow a PR to any level, and a copy that ignored the level would post
+// the verdict the review holds back. panel-review gives no verdict.
+func knowsReviews(path, name string) (string, bool) {
+	words := []string{review.ReviewFileFlag}
+	if name != "panel-review" {
+		words = append(words, review.VerdictsFlag, review.VerdictsApproveOnly.String(),
+			review.VerdictsCommentOnly.String(), review.VerdictsRequestChangesOnly.String())
+	}
+	for _, word := range words {
+		if !mentions(path, word) {
+			return word, false
+		}
+	}
+	return "", true
+}
+
+// staleReviewCopy is why a copy that the orchestrator or the fallback runs
+// cannot read the repository's reviews, or "". A repository that defines
+// none at the start can add one while the run watches.
+func staleReviewCopy(p prepared, cfg cli.Config, source skills.Source, repoRoot string) string {
+	for _, o := range append([]review.Orchestrator{cfg.Orchestrator}, fallbackOf(p)...) {
+		if err := reviewFileCopies(cfg, o, source, repoRoot); err != nil {
+			return err.Error()
+		}
+	}
+	return ""
+}
+
+func fallbackOf(p prepared) []review.Orchestrator {
+	if p.fallback == nil {
+		return nil
+	}
+	return []review.Orchestrator{*p.fallback}
+}
+
+// heldForStaleCopy holds the approval of a PR whose repository review a
+// copy that runs cannot read. The copy would review an ADR as code, or
+// ignore the level the review narrows to.
+func heldForStaleCopy(pick func(context.Context, prs.PR) review.RepoReview, stale string) func(context.Context, prs.PR) review.RepoReview {
+	if stale == "" {
+		return pick
+	}
+	return func(ctx context.Context, pr prs.PR) review.RepoReview {
+		got := pick(ctx, pr)
+		if got.Name == "" && got.Verdicts == nil {
+			return got
+		}
+		return review.RepoReview{Why: sanitize.Line(stale)}
+	}
 }
 
 // copyThatRuns is the SKILL.md the agent reads for name. It is false for

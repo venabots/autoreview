@@ -51,17 +51,18 @@ func (p Picker) Pick(ctx context.Context, pr prs.PR) review.RepoReview {
 		return failed(err.Error())
 	}
 	chosen, found, err := Pick(set, changed)
+	level, narrowedBy := Narrowing(set, changed)
 	switch {
 	case err != nil:
 		return failed(err.Error())
 	case !found:
-		return review.RepoReview{Standard: true}
+		return review.RepoReview{Standard: true, Verdicts: level, NarrowedBy: narrowedBy}
 	}
 	file, err := p.write(chosen)
 	if err != nil {
 		return failed(fmt.Sprintf("writing the prompt of %s: %v", chosen.Name, err))
 	}
-	return review.RepoReview{Name: chosen.Name, File: file, Verdicts: chosen.Verdicts}
+	return review.RepoReview{Name: chosen.Name, File: file, Verdicts: level, NarrowedBy: narrowedBy}
 }
 
 // read is every review in Dir at the commit, or none when there is no Dir.
@@ -132,5 +133,7 @@ func Defined(ctx context.Context, run gh.Runner, rc repo.Context) (bool, error) 
 	if err != nil {
 		return false, fmt.Errorf("reading %s from %s: %w", Dir, at, err)
 	}
+	// Any entry but the README counts, a stray file too: read fails on it,
+	// and the run must not start with copies that the fix would then need.
 	return slices.ContainsFunc(entries, func(e trustedref.Entry) bool { return e.Name != readme }), nil
 }

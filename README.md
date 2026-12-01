@@ -357,10 +357,13 @@ Judge the decision, not the prose. ...
 - The body is what the reviewers look for. Every panelist reads it after the
   focus, and the synthesis reads it too.
 
-A PR gets a review only when the review covers every path the PR changes, and
-the old path of a rename too. A PR that changes an ADR and code gets the
-standard review, so one ADR file cannot soften the review of the code beside it.
-A PR that no review covers gets the standard review.
+A PR gets a review's prompt only when the review covers every path the PR
+changes, and the old path of a rename too. A PR that changes an ADR and code
+gets the standard prompt, so one ADR file cannot soften the review of the code
+beside it. A PR that no review covers gets the standard review. The `verdicts`
+of a review apply when it covers any path the PR changes: a migration that ships
+with its model code gets the standard prompt, and the migration review's level
+still holds. The log says which review narrowed the level.
 
 The run reads the reviews at the commit the default branch is at, once for each
 head of each PR, as it reads the risk script. A PR cannot change the review it
@@ -369,7 +372,11 @@ before it. A mistake in a review file, two reviews that cover one PR, or a
 directory that GitHub does not serve give the standard review without the
 approval, and the log says why. Before a run starts in a repository that defines
 reviews, it refuses an installed copy of `auto-review`, `recheck-pr` or
-`panel-review` that does not know `--review-file`.
+`panel-review` that does not know `--review-file`, or a copy of `auto-review` or
+`recheck-pr` that does not know each `--verdicts` level. It does the same when it
+cannot ask GitHub for the reviews at the start. When a repository adds a review
+while the run watches and a copy is stale, each PR that review covers waits for a
+person to approve it.
 
 [`docs/reviews/`](docs/reviews) has four reviews to copy: `adr`, `docs`,
 `migration` and `infra`. Their globs do not overlap. Edit them to fit the

@@ -76,13 +76,19 @@ func TestAReviewFileWithAMistakeIsRefused(t *testing.T) {
 	}
 }
 
-// Windows line ends in a file a person saved on Windows read the same.
-func TestAReviewFileWithWindowsLineEndsReadsTheSame(t *testing.T) {
-	got, err := Parse("adr.md", []byte(strings.ReplaceAll(adrFile, "\n", "\r\n")))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if !slices.Equal(got.Paths, []string{"docs/adr/**"}) || !strings.HasPrefix(got.Prompt, "## ADR review") {
-		t.Errorf("read as %+v", got)
+// Windows line ends, and the byte-order mark some editors write first,
+// read the same as a plain file.
+func TestAReviewFileFromAWindowsEditorReadsTheSame(t *testing.T) {
+	for name, raw := range map[string]string{
+		"line ends":         strings.ReplaceAll(adrFile, "\n", "\r\n"),
+		"a byte-order mark": "\uFEFF" + adrFile,
+	} {
+		got, err := Parse("adr.md", []byte(raw))
+		if err != nil {
+			t.Fatalf("%s: Parse: %v", name, err)
+		}
+		if !slices.Equal(got.Paths, []string{"docs/adr/**"}) || !strings.HasPrefix(got.Prompt, "## ADR review") {
+			t.Errorf("%s: read as %+v", name, got)
+		}
 	}
 }

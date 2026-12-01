@@ -1,6 +1,10 @@
 package reviews
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"time"
+)
 
 // A glob matches a path one segment at a time, and ** stands for any number
 // of whole segments, none included. A * never crosses a slash, so
@@ -48,5 +52,21 @@ func TestAGlobThatIsNotAPlainRelativePatternIsRefused(t *testing.T) {
 		if err := checkGlob(glob); err != nil {
 			t.Errorf("checkGlob(%q) = %v", glob, err)
 		}
+	}
+}
+
+// A glob with many ** segments matches in time that grows with the product
+// of the glob and path lengths, never with a power of the path length.
+func TestManyDoubleStarsMatchQuickly(t *testing.T) {
+	glob := strings.Repeat("**/", 16) + "z"
+	name := strings.Repeat("a/", 60) + "b"
+	start := time.Now()
+	for range 1000 {
+		if matchGlob(glob, name) {
+			t.Fatal("matched a path whose last segment is not z")
+		}
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("1000 matches took %s", took)
 	}
 }

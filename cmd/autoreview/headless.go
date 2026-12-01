@@ -127,7 +127,7 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 	}
 	// The default branch's own review of a PR tells its reviewers what to
 	// look for, and may narrow what they post.
-	deps.Review = reviews.Picker{GH: gh.Exec, Repo: rc, Dir: prepared.run.Root}.Pick
+	deps.Review = heldForStaleCopy(reviews.Picker{GH: gh.Exec, Repo: rc, Dir: prepared.run.Root}.Pick, prepared.staleReviewCopy)
 	if !cfg.NoPost {
 		// --no-post promises to leave the PR alone, the reaction too.
 		deps.Marks = marks.New(gh.Exec, rc.Owner, rc.Name)
@@ -174,6 +174,9 @@ type prepared struct {
 	fallback     *review.Orchestrator
 	fallbackLine string
 	notes        []string
+	// staleReviewCopy says why a copy of a skill that runs cannot read the
+	// repository's reviews, or is "" when every one can.
+	staleReviewCopy string
 }
 
 // prepare checks what a review needs and makes the run directory. A
@@ -212,14 +215,16 @@ func prepare(cfg cli.Config, rc repo.Context) (prepared, error) {
 		return prepared{}, err
 	}
 	if builtIn {
-		repoReviews, err := reviews.Defined(context.Background(), gh.Exec, rc)
-		if err != nil {
-			// Each PR's own read fails the same way and holds its approval.
-			p.notes = append(p.notes, "could not ask GitHub for the repository's reviews: "+sanitize.Line(err.Error()))
-		}
-		if p, err = withVerdictCopies(p, cfg, source, rc.Root, repoReviews); err != nil {
+		// A read that fails now can work at the first look, so the run
+		// takes it that the repository may define reviews.
+		repoReviews, unread := reviews.Defined(context.Background(), gh.Exec, rc)
+		if p, err = withVerdictCopies(p, cfg, source, rc.Root, repoReviews || unread != nil); err != nil {
+			if stale := (staleCopyError{}); unread != nil && errors.As(err, &stale) {
+				return prepared{}, fmt.Errorf("%w (autoreview could not ask GitHub whether it does: %s)", err, sanitize.Line(unread.Error()))
+			}
 			return prepared{}, err
 		}
+		p.staleReviewCopy = staleReviewCopy(p, cfg, source, rc.Root)
 	}
 	if p.run, err = rundir.New(cfg.LogDir, os.TempDir()); err != nil {
 		return prepared{}, err

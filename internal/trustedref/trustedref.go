@@ -1,6 +1,6 @@
 // Package trustedref reads a repository's own rules for its PRs as GitHub
 // has them on the default branch, at one commit, never from a PR or from a
-// PR's base.
+// PR's base. It also lists the paths a PR changes, which the rules judge.
 //
 // A PR's base can be any branch, and anyone who can push to that branch
 // could rewrite the rules the PR is judged by. The default branch is
