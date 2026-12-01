@@ -96,6 +96,29 @@ func (r Reader) contents(path string) string {
 	return fmt.Sprintf("repos/%s/%s/contents/%s", r.Repo.Owner, r.Repo.Name, path)
 }
 
+// Entry is one entry of a directory: its name, and file or dir.
+type Entry struct {
+	Name string
+	Type string
+}
+
+// List is the entries of one directory as the commit has it. A path that is
+// a file and not a directory is an error.
+func (r Reader) List(ctx context.Context, dir, commit string) ([]Entry, error) {
+	out, err := r.GH(ctx, "api", "--method", "GET", r.contents(dir), "-f", "ref="+commit,
+		"--jq", `if type == "array" then .[] | [.name, .type] | @tsv else error("not a directory") end`)
+	if err != nil {
+		return nil, err
+	}
+	var entries []Entry
+	for _, row := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+		if name, kind, found := strings.Cut(row, "\t"); found {
+			entries = append(entries, Entry{Name: name, Type: kind})
+		}
+	}
+	return entries, nil
+}
+
 // NotFound says gh failed because the file is not there. Every other
 // failure is a failure: a GitHub that answers 503 must not read as a
 // repository that has no rules.
