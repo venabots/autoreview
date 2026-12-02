@@ -44,7 +44,7 @@ func checkedOf(options []panelOption) []string {
 func TestTheChecklistOffersTheFileThenTheShellThenTheHistoryThenThePathWithNoModelTwice(t *testing.T) {
 	s := Start{
 		Current: withPanel(current(), "claude:opus", "codex:gpt-5.6-sol"),
-		Getenv:  shell(map[string]string{cli.EnvPanelists: "codex:gpt-5.6-sol opencode:zai/glm-5.3"}),
+		Getenv:  shell(map[string]string{cli.EnvPanelists: "codex:gpt-5.6-sol opencode:opencode-go/qwen3.7-max"}),
 		Seen: []Seen{
 			{Spec: "codex:gpt-5.6-sol", Launched: 41, Answered: 39},
 			{Spec: "opencode:grok-4", Launched: 12, Answered: 12},
@@ -54,9 +54,9 @@ func TestTheChecklistOffersTheFileThenTheShellThenTheHistoryThenThePathWithNoMod
 	}
 	want := []string{
 		"claude:opus", "codex:gpt-5.6-sol", // the file
-		"opencode:zai/glm-5.3", // the shell, less what the file had
-		"opencode:grok-4",      // the history; gemini is no backend, so it is left out
-		"codex", "claude",      // the PATH, in panel.Backends order
+		"opencode:opencode-go/qwen3.7-max", // the shell, less what the file had
+		"opencode:grok-4",                  // the history; gemini is no backend, so it is left out
+		"codex", "claude",                  // the PATH, in panel.Backends order
 		"claude:sonnet", // the stable alias the PATH did not already give
 	}
 	if got := specsOf(panelOptions(s)); !reflect.DeepEqual(got, want) {
@@ -76,9 +76,9 @@ func TestThePanelStartsCheckedFromTheFileElseTheShellElseThePath(t *testing.T) {
 			Getenv:  shell(map[string]string{cli.EnvPanelists: "codex opencode"}), LookPath: onPath("codex", "claude", "opencode"),
 		}, []string{"claude:opus", "codex"}, fromFile},
 		{"then the shell", Start{
-			Current: current(), Getenv: shell(map[string]string{cli.EnvPanelists: " codex:gpt-5.6-sol  opencode:zai/glm-5.3 "}),
+			Current: current(), Getenv: shell(map[string]string{cli.EnvPanelists: " codex:gpt-5.6-sol  opencode:opencode-go/qwen3.7-max "}),
 			LookPath: onPath("codex", "claude"),
-		}, []string{"codex:gpt-5.6-sol", "opencode:zai/glm-5.3"}, fromShell},
+		}, []string{"codex:gpt-5.6-sol", "opencode:opencode-go/qwen3.7-max"}, fromShell},
 		{"then every backend on the PATH", Start{Current: current(), LookPath: onPath("opencode", "codex")}, []string{"codex", "opencode"}, fromPath},
 		// One backend alone is a panel of one, which never approves. Blank
 		// seats it all the same, so nothing is checked.
@@ -100,7 +100,7 @@ func TestThePanelStartsCheckedFromTheFileElseTheShellElseThePath(t *testing.T) {
 func TestAnOptionSaysWhereItCameFromAndHowTheModelHasDone(t *testing.T) {
 	s := Start{
 		Current: withPanel(current(), "codex:gpt-5.6-sol", "claude:opus"),
-		Getenv:  shell(map[string]string{cli.EnvPanelists: "opencode:zai/glm-5.3"}),
+		Getenv:  shell(map[string]string{cli.EnvPanelists: "opencode:opencode-go/qwen3.7-max"}),
 		Seen: []Seen{
 			{Spec: "codex:gpt-5.6-sol", Launched: 41, Answered: 39},
 			{Spec: "opencode:grok-4", Launched: 12, Answered: 12},
@@ -112,11 +112,11 @@ func TestAnOptionSaysWhereItCameFromAndHowTheModelHasDone(t *testing.T) {
 		labels[o.spec] = o.label
 	}
 	for spec, want := range map[string]string{
-		"codex:gpt-5.6-sol":    "codex:gpt-5.6-sol · in your settings · 41 reviews, 2 failed",
-		"claude:opus":          "claude:opus · in your settings",
-		"opencode:zai/glm-5.3": "opencode:zai/glm-5.3 · from $PANEL_REVIEW_PANELISTS",
-		"opencode:grok-4":      "opencode:grok-4 · 12 reviews",
-		"codex":                "codex · its default model",
+		"codex:gpt-5.6-sol":                "codex:gpt-5.6-sol · in your settings · 41 reviews, 2 failed",
+		"claude:opus":                      "claude:opus · in your settings",
+		"opencode:opencode-go/qwen3.7-max": "opencode:opencode-go/qwen3.7-max · from $PANEL_REVIEW_PANELISTS",
+		"opencode:grok-4":                  "opencode:grok-4 · 12 reviews",
+		"codex":                            "codex · its default model",
 	} {
 		if labels[spec] != want {
 			t.Errorf("the label of %s is %q, want %q", spec, labels[spec], want)
@@ -125,8 +125,8 @@ func TestAnOptionSaysWhereItCameFromAndHowTheModelHasDone(t *testing.T) {
 }
 
 func TestTheAddedModelsJoinTheCheckedOnesOnceEach(t *testing.T) {
-	got := finalPanel([]string{"claude:opus", "codex"}, "  codex opencode:zai/glm-5.3  claude:opus ")
-	want := []string{"claude:opus", "codex", "opencode:zai/glm-5.3"}
+	got := finalPanel([]string{"claude:opus", "codex"}, "  codex opencode:opencode-go/qwen3.7-max  claude:opus ")
+	want := []string{"claude:opus", "codex", "opencode:opencode-go/qwen3.7-max"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("finalPanel = %q, want %q", got, want)
 	}

@@ -234,7 +234,7 @@ Environment:
                           specs, used when no --panelist flag is given. Same
                           grammar as --panelist, so you can pick reviewers and
                           their models entirely from the environment, e.g.:
-                            PANEL_REVIEW_PANELISTS="claude:opus-4.8 opencode:qwen-3.7 opencode:glm-5.2"
+                            PANEL_REVIEW_PANELISTS="claude:opus-4.8 opencode:qwen-3.7 opencode:qwen3.6-plus"
   CODEX_MODEL, CLAUDE_MODEL, OPENCODE_MODEL
                           Default model for a panelist of that backend whose spec
                           did not pin an explicit model (e.g. a bare --panelist

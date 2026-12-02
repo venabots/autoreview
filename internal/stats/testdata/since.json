@@ -26,7 +26,7 @@
     }
   },
   "attention": [
-    "glm-5.3 on opencode answered 1 of 14 launches"
+    "qwen3.7-max on opencode answered 1 of 14 launches"
   ],
   "unresolved": {
     "claude": 1,
@@ -149,7 +149,7 @@
     {
       "key": {
         "backend": "opencode",
-        "model": "glm-5.3"
+        "model": "qwen3.7-max"
       },
       "runs": 14,
       "answered": 1,

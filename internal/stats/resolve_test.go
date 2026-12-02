@@ -17,7 +17,7 @@ func source(name string, model ...string) ledger.Source {
 func TestASourceIsMatchedToTheRosterHoweverItIsSpelled(t *testing.T) {
 	var none key
 	roster := []seat{
-		{"opencode-glm", key{"opencode", "glm-5.3"}},
+		{"opencode-qwen", key{"opencode", "qwen3.7-max"}},
 		{"opencode-grok", key{"opencode", "grok-4.6"}},
 		{"codex", key{"codex", "gpt-5.6-sol"}},
 	}
@@ -45,17 +45,17 @@ func TestASourceIsMatchedToTheRosterHoweverItIsSpelled(t *testing.T) {
 	}{
 		// v1's cases, in v1's order.
 		{"by name, in any case", source("Opencode-Grok"), roster, key{"opencode", "grok-4.6"}},
-		{"by model", source("glm-5.3"), roster, key{"opencode", "glm-5.3"}},
-		{"by backend and model", source("opencode-glm-5.3"), roster, key{"opencode", "glm-5.3"}},
+		{"by model", source("qwen3.7-max"), roster, key{"opencode", "qwen3.7-max"}},
+		{"by backend and model", source("opencode-qwen3.7-max"), roster, key{"opencode", "qwen3.7-max"}},
 		{"the one codex", source("codex"), roster, key{"codex", "gpt-5.6-sol"}},
 		{"by family", source("grok"), roster, key{"opencode", "grok-4.6"}},
 		{
 			"a backend and a model the run launched under a longer name",
-			source("opencode", "glm-5.3"), roster, key{"opencode", "glm-5.3"},
+			source("opencode", "qwen3.7-max"), roster, key{"opencode", "qwen3.7-max"},
 		},
 		{
 			"however the model was spelled",
-			source("opencode", "zai-coding-plan/glm-5.3"), roster, key{"opencode", "glm-5.3"},
+			source("opencode", "opencode-go/qwen3.7-max"), roster, key{"opencode", "qwen3.7-max"},
 		},
 		{"a model no panelist ran is not scored", source("claude", "claude-opus-5"), roster, none},
 		{"a credited name that is no panelist is not scored", source("ci-sdk", "v2"), roster, none},
@@ -108,12 +108,12 @@ func TestASourceIsMatchedToTheRosterHoweverItIsSpelled(t *testing.T) {
 func TestTheRosterKeepsThePanelOrder(t *testing.T) {
 	panel := []ledger.PanelEntry{
 		{Name: " Codex ", Model: ptr("gpt-5.5")},
-		{Name: "opencode-glm", Model: ptr("zai-coding-plan/glm-5.3")},
+		{Name: "opencode-qwen", Model: ptr("opencode-go/qwen3.7-max")},
 		{Name: "claude-fable"},
 	}
 	want := []seat{
 		{"codex", key{"codex", "gpt-5.5"}},
-		{"opencode-glm", key{"opencode", "glm-5.3"}},
+		{"opencode-qwen", key{"opencode", "qwen3.7-max"}},
 		{"claude-fable", key{"claude", "fable"}},
 	}
 	if got := rosterOf(panel); !slices.Equal(got, want) {

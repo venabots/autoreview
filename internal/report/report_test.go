@@ -89,7 +89,7 @@ func TestPanelist(t *testing.T) {
 		{"with findings", review.Panelist{Name: "codex", Model: "gpt-5.5", OK: ptr(true), Findings: ptr(uint(3)), Top: "MEDIUM"}, "codex (gpt-5.5) 3 findings, top MEDIUM"},
 		{"one finding", review.Panelist{Name: "codex", Model: "gpt-5.5", Findings: ptr(uint(1)), Top: "LOW"}, "codex (gpt-5.5) 1 finding, top LOW"},
 		{"clean", review.Panelist{Name: "claude", Model: "opus", Findings: ptr(uint(0)), Top: "LOW"}, "claude (opus) clean"},
-		{"failed", review.Panelist{Name: "opencode", Model: "glm", OK: ptr(false), Findings: ptr(uint(2))}, "opencode (glm) failed"},
+		{"failed", review.Panelist{Name: "opencode", Model: "qwen", OK: ptr(false), Findings: ptr(uint(2))}, "opencode (qwen) failed"},
 		{"nothing reported", review.Panelist{}, "? (unknown)"},
 		{"findings with no top", review.Panelist{Name: "codex", Model: "m", Findings: ptr(uint(2))}, "codex (m) 2 findings"},
 	}

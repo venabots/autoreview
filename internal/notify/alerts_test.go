@@ -13,7 +13,7 @@ import (
 // failed, a worktree left with work, and a change in what the doctor
 // would say. Everything else stays in the log.
 func TestOnlyWhatNeedsAPersonAlerts(t *testing.T) {
-	down := engine.Health{Seated: 3, Answering: 2, Problems: []string{"opencode:glm does not answer"}, Blocking: true}
+	down := engine.Health{Seated: 3, Answering: 2, Problems: []string{"opencode:qwen does not answer"}, Blocking: true}
 	cases := []struct {
 		name string
 		ev   engine.Event
@@ -34,7 +34,7 @@ func TestOnlyWhatNeedsAPersonAlerts(t *testing.T) {
 		{"a fix that pushed", engine.JobFinished{Job: engine.Job{PR: 4, Task: task.Fix, State: engine.JobDone, Verdict: "pushed"}}, nil},
 		{"a review that ended", engine.JobFinished{Job: engine.Job{PR: 9, Task: task.Review, State: engine.JobFailed, Outcome: "exit 3"}}, nil},
 		{"the panel went down", engine.HealthChanged{After: down},
-			[]Alert{{Title: "Reviews cannot approve: panel 2/3", Body: "opencode:glm does not answer", Urgent: true}}},
+			[]Alert{{Title: "Reviews cannot approve: panel 2/3", Body: "opencode:qwen does not answer", Urgent: true}}},
 		{"a problem that still lets reviews approve", engine.HealthChanged{After: engine.Health{Seated: 4, Answering: 4, Problems: []string{"1 PR got no verdict"}}},
 			[]Alert{{Title: "Doctor: 1 problem", Body: "1 PR got no verdict"}}},
 		{"all clear again", engine.HealthChanged{Before: down, After: engine.Health{Seated: 3, Answering: 3}},
