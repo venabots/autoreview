@@ -146,7 +146,7 @@ func TestAReviewWithNoPanelSaysSoAndNotZeroOfZero(t *testing.T) {
 }
 
 func TestADownModelCountsOnlyWhenThePanelWasNotAsked(t *testing.T) {
-	path := writeLedger(t, review(noon.Unix()-60, 9, "approved", claudeOK, grokDown, glmOK))
+	path := writeLedger(t, review(noon.Unix()-60, 9, "approved", claudeOK, grokDown, qwenOK))
 	asked := doctorRun(t, []string{"--ledger", path}, Deps{})
 	if asked.code != ExitOK {
 		t.Errorf("a model the probe did not seat failed the run:\n%s", asked.stdout)

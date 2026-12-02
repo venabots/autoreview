@@ -7,7 +7,7 @@ func TestOnlyANoVerdictThatCanPassIsReadAsUndecided(t *testing.T) {
 		body string
 		want bool
 	}{
-		{"Reviewed with claude (all clear) and codex (all clear), but grok and glm-5.3 both failed, so I'm withholding approval for now.", true},
+		{"Reviewed with claude (all clear) and codex (all clear), but grok and qwen3.7-max both failed, so I'm withholding approval for now.", true},
 		{"Reviewed with claude (all clear), but codex failed, so I'm withholding approval for now.\n\n- a finding", true},
 		{"No decision: only 2 of 4 reviewers answered.", true},
 		{"No decision: some findings could not be filed.", true},

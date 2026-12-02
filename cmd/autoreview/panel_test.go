@@ -346,13 +346,13 @@ func TestPanelIsASubcommandOnlyAsTheFirstArgument(t *testing.T) {
 
 func TestThePanelInTheSettingsIsSeatedWhenNoFlagNamesOne(t *testing.T) {
 	b := panelSandbox(t)
-	settingsFile(t, "[panel]\npanelists = [\"codex\", \"opencode:glm-5.2\"]\nsynth = \"opencode\"\n")
+	settingsFile(t, "[panel]\npanelists = [\"codex\", \"opencode:qwen3.7-max\"]\nsynth = \"opencode\"\n")
 
 	stdout, stderr, code := b.panel("--base", "main")
 	if code != 0 {
 		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
-	contains(t, "stdout", stdout, "- Panelists: codex, opencode-glm-5.2\n")
+	contains(t, "stdout", stdout, "- Panelists: codex, opencode-qwen3.7-max\n")
 	contains(t, "the dash-p calls", b.calls(), "--harness=opencode --output-format=text")
 	lacks(t, "the dash-p calls", b.calls(), "--harness=claude")
 

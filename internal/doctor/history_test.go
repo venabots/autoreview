@@ -25,8 +25,8 @@ var (
 	claudeOK = seat("claude-opus", "claude-opus-5-5", true)
 	grokOK   = seat("opencode-xai-grok-4.7", "xai/grok-4.7", true)
 	grokDown = seat("opencode-xai-grok-4.7", "xai/grok-4.7", false)
-	glmOK    = seat("opencode-zai-coding-plan-glm-5.3", "zai-coding-plan/glm-5.3", true)
-	glmDown  = seat("opencode-zai-coding-plan-glm-5.3", "zai-coding-plan/glm-5.3", false)
+	qwenOK   = seat("opencode-opencode-go-qwen3.7-max", "opencode-go/qwen3.7-max", true)
+	qwenDown = seat("opencode-opencode-go-qwen3.7-max", "opencode-go/qwen3.7-max", false)
 )
 
 func modelNamed(t *testing.T, h History, name string) Model {
@@ -58,11 +58,11 @@ func TestAModelIsCountedOnlyOnLaunchesInsideTheWindow(t *testing.T) {
 
 func TestTheModelsAreSpelledAsStatsSpellsThem(t *testing.T) {
 	h := historyOf([]ledger.Record{
-		review(10, 1, "approved", seat("opencode-glm", "glm-5.3", true), glmDown),
+		review(10, 1, "approved", seat("opencode-qwen", "qwen3.7-max", true), qwenDown),
 	}, 0)
-	glm := modelNamed(t, h, "glm-5.3")
-	if glm.Backend != "opencode" || glm.Launched != 2 {
-		t.Errorf("two spellings of glm-5.3 gave %+v, want one opencode row of 2", h.Models)
+	qwen := modelNamed(t, h, "qwen3.7-max")
+	if qwen.Backend != "opencode" || qwen.Launched != 2 {
+		t.Errorf("two spellings of qwen3.7-max gave %+v, want one opencode row of 2", h.Models)
 	}
 }
 
@@ -82,7 +82,7 @@ func TestAModelUnderHalfIsFailingAndTheWorstComesFirst(t *testing.T) {
 		}
 	}
 	h := historyOf([]ledger.Record{
-		review(10, 1, "commented", claudeOK, grokDown, glmOK),
+		review(10, 1, "commented", claudeOK, grokDown, qwenOK),
 	}, 0)
 	if h.Models[0].Model != "grok-4.7" {
 		t.Errorf("the first model is %q, want the one that is down", h.Models[0].Model)
@@ -94,8 +94,8 @@ func TestAPRIsStalledWhenItsLatestReviewHasNoVerdictAndAMissingPanelist(t *testi
 		review(10, 1, "commented", claudeOK, grokDown),
 		review(20, 2, "commented", claudeOK, grokDown),
 		review(30, 2, "approved", claudeOK, grokDown),
-		review(40, 3, "commented", claudeOK, glmOK),
-		review(50, 4, "", claudeOK, glmDown),
+		review(40, 3, "commented", claudeOK, qwenOK),
+		review(50, 4, "", claudeOK, qwenDown),
 		review(60, 5, "none"),
 	}, 0)
 	var got []uint64

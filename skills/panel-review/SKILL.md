@@ -136,8 +136,9 @@ When _not_ to use:
    CLI (via `dash-p --model`), and the optional `/approach` tells that panelist
    _how_ to review (see **Review approaches** below). Examples:
    - "panel review with claude on opus-4.8" → `--panelist claude:opus-4.8`
-   - "panel review with claude and two opencode reviewers, qwen and glm" →
-     `--panelist claude --panelist opencode:qwen-3.7 --panelist opencode:glm-5.2`
+   - "panel review with claude and two opencode reviewers, qwen-3.7 and
+     qwen3.6-plus" →
+     `--panelist claude --panelist opencode:qwen-3.7 --panelist opencode:qwen3.6-plus`
      (bare `claude` because the user pinned no Claude model; the opencode
      reviewers are pinned because the user named their models) A bare
      `--panelist claude` (no model) uses that backend's `*_MODEL` env default.
@@ -146,7 +147,7 @@ When _not_ to use:
      header, `started`/`done` heartbeats, todos, and worktree dir — so two
      reviewers on the same backend never collide. The user can also set models
      entirely from the environment via
-     `PANEL_REVIEW_PANELISTS="claude:opus-4.8 opencode:qwen-3.7 opencode:glm-5.2"`.
+     `PANEL_REVIEW_PANELISTS="claude:opus-4.8 opencode:qwen-3.7 opencode:qwen3.6-plus"`.
 3. **Capture optional focus.** If the user gave context ("look closely at the
    auth changes"), pass `--focus`.
 4. **Mode is automatic — there is no `--checkout` decision.** PR / `--base` /

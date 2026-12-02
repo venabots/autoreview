@@ -170,8 +170,8 @@ func TestOnlyPanelistsAreReadFromTheListAfterTheClause(t *testing.T) {
 		},
 		{
 			"two names with \"and\", then a note",
-			"- [LOW] a.rs:1 — issue. Flagged by: codex (gpt-5.6-sol) and opencode (glm-5.3) — glm also noted the cause",
-			`[{"severity":"LOW","location":"a.rs:1","flagged_by":[{"name":"codex","model":"gpt-5.6-sol"},{"name":"opencode","model":"glm-5.3"}],"count":2}]`,
+			"- [LOW] a.rs:1 — issue. Flagged by: codex (gpt-5.6-sol) and opencode (qwen3.7-max) — qwen also noted the cause",
+			`[{"severity":"LOW","location":"a.rs:1","flagged_by":[{"name":"codex","model":"gpt-5.6-sol"},{"name":"opencode","model":"qwen3.7-max"}],"count":2}]`,
 		},
 		{
 			"prose that starts with a number",
@@ -185,8 +185,8 @@ func TestOnlyPanelistsAreReadFromTheListAfterTheClause(t *testing.T) {
 		},
 		{
 			"a name with a backend in front, a name like a model, a backend",
-			"- [LOW] a.rs:1 — issue. Flagged by: opencode-glm, grok-4.6, codex",
-			`[{"severity":"LOW","location":"a.rs:1","flagged_by":[{"name":"opencode-glm"},{"name":"grok-4.6"},{"name":"codex"}],"count":3}]`,
+			"- [LOW] a.rs:1 — issue. Flagged by: opencode-qwen, grok-4.6, codex",
+			`[{"severity":"LOW","location":"a.rs:1","flagged_by":[{"name":"opencode-qwen"},{"name":"grok-4.6"},{"name":"codex"}],"count":3}]`,
 		},
 		{
 			"\"all:\" with a list is a finding",
@@ -210,8 +210,8 @@ func TestOnlyPanelistsAreReadFromTheListAfterTheClause(t *testing.T) {
 		},
 		{
 			"a backend in capital letters, and a model with a slash",
-			"- [LOW] a.rs:1 — issue. Flagged by: opencode (zai-coding-plan/glm-5.3), Claude-Opus",
-			`[{"severity":"LOW","location":"a.rs:1","flagged_by":[{"name":"opencode","model":"zai-coding-plan/glm-5.3"},{"name":"Claude-Opus"}],"count":2}]`,
+			"- [LOW] a.rs:1 — issue. Flagged by: opencode (opencode-go/qwen3.7-max), Claude-Opus",
+			`[{"severity":"LOW","location":"a.rs:1","flagged_by":[{"name":"opencode","model":"opencode-go/qwen3.7-max"},{"name":"Claude-Opus"}],"count":2}]`,
 		},
 		{
 			"names in code marks and in bold",
