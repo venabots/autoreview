@@ -3,31 +3,29 @@ package tui
 import (
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/venabots/autoreview/internal/engine"
 	"github.com/venabots/autoreview/internal/task"
 )
 
-func TestTakingOverConfirmsTheBranchAndCancelsIfItChanges(t *testing.T) {
+func TestFixOnReviewConfirmsTheBranchAndCancelsIfItChanges(t *testing.T) {
 	m, hs := newModel(t, 160, 32)
 	s := snapshot()
 	s.RunDir = t.TempDir()
 	s.Reviews[0].PR.Head = "abc"
 	m = send(m, snapshotMsg{snap: s})
-	key := tea.KeyPressMsg{Code: 't', Text: "t"}
-	open := send(m, key)
-	wantOnScreen(t, open, "Take over PR #9?", "@alice", "alice/retry", "push")
-	wantNotOnScreen(t, press(t, open, "esc"), "Take over PR #9?")
+	wantNotOnScreen(t, press(t, m, "t"), "Fix PR #9?")
+	open := press(t, m, "f")
+	wantOnScreen(t, open, "Fix PR #9?", "@alice", "alice/retry", "f fix and push")
+	wantNotOnScreen(t, press(t, open, "esc"), "Fix PR #9?")
 	changed := snapshot()
 	changed.RunDir = s.RunDir
 	changed.Reviews[0].PR.Head = "def"
 	stale := send(open, snapshotMsg{snap: changed})
-	wantNotOnScreen(t, stale, "Take over PR #9?")
+	wantNotOnScreen(t, stale, "Fix PR #9?")
 	if len(commands(hs)) != 0 {
 		t.Fatal("a fix started without confirmation")
 	}
-	_ = send(open, key)
+	_ = press(t, open, "f")
 	if got := commands(hs); len(got) != 1 || got[0] != (engine.TakeOver{PR: 9, Head: "abc", Branch: "alice/retry", Author: "alice"}) {
 		t.Fatalf("sent %v", got)
 	}

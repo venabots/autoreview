@@ -58,7 +58,7 @@ func (m Model) modalPressed(in intent) (tea.Model, tea.Cmd) {
 		return m.closed(), nil
 	case m.modal.kind == modalTakeOver && (in == intentUp || in == intentDown):
 		return m.keysPressed(in), nil
-	case m.modal.kind == modalTakeOver && in == intentTakeOver:
+	case m.modal.kind == modalTakeOver && in == intentFix:
 		return m.takeOverConfirmed(), nil
 	case m.modal.kind == modalKeys:
 		return m.keysPressed(in), nil

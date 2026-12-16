@@ -29,7 +29,7 @@ func TestTakingOverStartsOneFixOnTheConfirmedBranch(t *testing.T) {
 	term := inTerminal(t, "--once", "9")
 	term.waitFor(enterAltScreen)
 	time.Sleep(1500 * time.Millisecond)
-	term.press("tt")
+	term.press("ff")
 	waitForCall(t, fixtures, "/babysit-pr 9")
 	time.Sleep(1500 * time.Millisecond)
 	term.press("qq")

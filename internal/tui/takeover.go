@@ -14,7 +14,7 @@ func (r reviewRow) fixing() bool {
 func (m Model) takeOverPressed() Model {
 	row, ok := m.selectedReview()
 	if !ok {
-		return m.flashed("select a PR on Review to take over")
+		return m.flashed("select a PR on Review to fix")
 	}
 	target, why := m.snap.TakeoverTarget(row.pr)
 	if why != "" {
@@ -25,12 +25,12 @@ func (m Model) takeOverPressed() Model {
 
 func takeoverText(target engine.TakeOver) modalText {
 	return modalText{
-		title: fmt.Sprintf("Take over PR #%d?", target.PR),
+		title: fmt.Sprintf("Fix PR #%d?", target.PR),
 		body: []said{
 			{text: fmt.Sprintf("This can push to @%s's branch %s.", sanitize.Line(target.Author), sanitize.Line(target.Branch))},
 			{text: "Fix conflicts, answer comments, and fix CI once."},
 		},
-		hint: []hint{{"t", "fix and push"}, {"esc", "cancel"}},
+		hint: []hint{{"f", "fix and push"}, {"esc", "cancel"}},
 	}
 }
 

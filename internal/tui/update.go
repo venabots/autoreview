@@ -150,8 +150,6 @@ func (m Model) pressed(in intent) (tea.Model, tea.Cmd) {
 			return m.resumingTask()
 		}
 		return m.resuming()
-	case intentTakeOver:
-		return m.takeOverPressed(), nil
 	case intentReviewNow:
 		return m.reviewNow(), nil
 	case intentStop:
@@ -159,17 +157,20 @@ func (m Model) pressed(in intent) (tea.Model, tea.Cmd) {
 			return m.stopTaskPressed(), nil
 		}
 		return m.stopPressed(), nil
-	case intentFocus:
+	case intentFix:
 		if m.tab == tabMine {
 			return m.taskPressed(task.Fix), nil
+		}
+		return m.takeOverPressed(), nil
+	case intentFocusOrFixAll:
+		if m.tab == tabMine {
+			return m.fixAllPressed(), nil
 		}
 		return m.focusOpened()
 	case intentAutofix:
 		return m.autofixPressed(), nil
 	case intentAutofixAll:
 		return m.autofixAllPressed(), nil
-	case intentFixAll:
-		return m.fixAllPressed(), nil
 	case intentBots:
 		return m.botsPressed(), nil
 	case intentWatch:

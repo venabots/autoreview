@@ -15,7 +15,7 @@ import (
 )
 
 // notMine is what a key for your own PRs says on the Review tab.
-const notMine = "F, a, A and d work on the Maintain tab: tab shows them"
+const notMine = "a, A and d work on Maintain. Press tab to switch."
 
 // selectedMine is the row under the cursor on the Maintain tab.
 func (m Model) selectedMine() (mineRow, bool) {
