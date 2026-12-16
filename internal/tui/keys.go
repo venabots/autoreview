@@ -20,6 +20,7 @@ const (
 	intentFirstTab
 	intentSecondTab
 	intentOpen
+	intentQuestion
 	intentResume
 	intentReviewNow
 	intentStop
@@ -71,6 +72,7 @@ var keyNames = map[string]intent{
 	"left":      intentFirstTab,
 	"right":     intentSecondTab,
 	"o":         intentOpen,
+	"Q":         intentQuestion,
 	"r":         intentResume,
 	"R":         intentReviewNow,
 	"x":         intentStop,
@@ -114,7 +116,7 @@ type keyHelp struct {
 var helpLines = []keyHelp{
 	{"j/k", "move between PRs (or the arrow keys)"},
 	{"g/G", "first or last PR"},
-	{"/", "find a PR by its number, or by words from its title, branch or author; typing a number starts it too"},
+	{"/", "find a PR by its number, title, branch or author"},
 	{"^d/^u", "scroll the right pane (or space and the page keys)"},
 	{"tab", "switch between Review and Maintain (or ←/→, or click one)"},
 	{"R", "review the selected PR now, whatever holds it"},
@@ -125,6 +127,7 @@ var helpLines = []keyHelp{
 	{"d", "Maintain: show Dependabot's PRs too, to fix them or autofix them; d again hides them"},
 	{"r", "resume the selected review, or your PR's last task, in a new terminal tab"},
 	{"o", "open the selected PR in the browser"},
+	{"Q", "ask the agent a private question about the selected PR"},
 	{"x x", "stop the selected review or task; the first x asks"},
 	{"w", "start or stop watching for new work"},
 	{"^r", "read the PR lists from GitHub now, not at the next look"},

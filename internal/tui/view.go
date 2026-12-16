@@ -55,6 +55,8 @@ func (m Model) frame() string {
 func (m Model) footer() string {
 	w := m.lay.width
 	switch {
+	case m.editing && m.questionPR != 0:
+		return editorLine(fmt.Sprintf("ask #%d ", m.questionPR), m.input, "", "   enter to ask · esc to cancel", w)
 	case m.editing:
 		return editorLine("focus ", m.input, "", "   enter to apply · esc to leave it", w)
 	case m.find.open:

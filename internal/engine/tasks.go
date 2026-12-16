@@ -175,9 +175,12 @@ func (e *Engine) fillTasks(w workers, r run) run {
 	return r
 }
 
-// busySlots counts the reviews and the tasks whose process is alive.
+// busySlots counts active reviews, tasks, and questions against the same limit.
 func busySlots(r run) int {
 	n := running(r.jobs)
+	if q := r.snap.Question; q != nil && q.State == JobRunning {
+		n++
+	}
 	for _, t := range r.tasks {
 		if t.view.State == JobRunning {
 			n++

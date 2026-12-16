@@ -120,7 +120,8 @@ const (
 
 // Deps is the outside world, as functions, so a test hands in its own.
 type Deps struct {
-	List func(ctx context.Context) (prs.Listing, error)
+	Answer func(context.Context, Ask) (string, error)
+	List   func(ctx context.Context) (prs.Listing, error)
 	// Mine reads your PRs, and Dependabot's too when bots is set.
 	Mine func(ctx context.Context, bots bool) ([]mine.PR, error)
 
@@ -352,6 +353,11 @@ func (e *Engine) handle(w workers, r run, in input) run {
 		return e.reviewNow(w, r, in.PR)
 	case StopJob:
 		return e.stopJob(r, in.PR)
+	case Ask:
+		return e.ask(w, r, in)
+	case answered:
+		r.snap.Question = &in.question
+		return e.fill(w, r)
 	case SetFocus:
 		r.snap.Focus = in.Text
 	case SetWatch:

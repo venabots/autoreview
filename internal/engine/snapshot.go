@@ -32,6 +32,7 @@ const (
 // a new one after every change and never changes one it has published, so a
 // reader may keep it and read it from any goroutine.
 type Snapshot struct {
+	Question *Question
 	// Seq goes up by one with every snapshot.
 	Seq   uint64
 	Phase Phase

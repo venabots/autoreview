@@ -30,6 +30,17 @@ func isPanelCall(args []string) bool {
 //     past every deadline.
 //   - $FAKE_PANEL_DIRTY_EXIT: a review, then exit 3.
 func fakePanelist(args []string) int {
+	if os.Getenv("FAKE_PANEL_DIR") == "" {
+		prompt, _ := io.ReadAll(os.Stdin)
+		if strings.Contains(string(prompt), "private question") && strings.Contains(string(prompt), "+retry()") {
+			if strings.Contains(string(prompt), "why?") {
+				appendLine(os.Getenv("FAKE_DASHP_LOG"), strings.Join(args, " "))
+			}
+			fmt.Println("The change adds a retry.")
+			return 0
+		}
+		return 1
+	}
 	dir := os.Getenv("FAKE_PANEL_DIR")
 	backend := ""
 	for _, arg := range args {

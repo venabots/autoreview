@@ -108,10 +108,11 @@ type Model struct {
 	// modal is the box that is open over the screen, and has the keys.
 	modal modal
 
-	// input is the one-line editor for the focus, and editing says it has
-	// the keys.
-	input   textinput.Model
-	editing bool
+	// The focus and question editors share the footer. A nonzero PR
+	// keeps a question tied to the selection that opened it.
+	input      textinput.Model
+	editing    bool
+	questionPR int
 	// find is the find line; while it is open, it has the keys.
 	find finder
 

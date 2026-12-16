@@ -93,6 +93,9 @@ func fakeGh(args []string) int {
 			}
 		}
 		return 0
+	case len(args) == 6 && joined == "pr diff "+args[2]+" --repo acme/widgets --color=never":
+		fmt.Println("diff --git a/cache.go b/cache.go\n+retry()")
+		return 0
 	case len(args) == 7 && joined == "pr view "+args[2]+" --repo acme/widgets --json latestReviews":
 		fmt.Println(latestReviews(args[2]))
 		return 0

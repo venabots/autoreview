@@ -118,6 +118,13 @@ yours, so you can fix the bumps that break the build: Dependabot never does.
 | `d`   | Show Dependabot's PRs too, or hide them. Off at the start. `A`   |
 |       | leaves their autofix off: `a` turns it on for one                |
 
+On either tab, press `Q` to ask a private question about the selected PR.
+Press `enter` to send it or `esc` to cancel. The configured agent gets
+the question and the current PR diff with read-only access. The answer
+appears above the PR details until you ask another question. Each question
+uses one job slot and starts a new conversation. Nothing goes into the
+GitHub discussion. Questions require the built-in reviewer.
+
 On both tabs, `/` finds a PR: type its number, or words from its title, branch
 or author, and the selection moves as you type. Typing a number starts it too,
 so `2734` goes to PR #2734. `enter` keeps the PR, and `esc` goes back. `o` opens
