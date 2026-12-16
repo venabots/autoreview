@@ -87,6 +87,9 @@ type Request struct {
 	Title     string
 	Branch    string
 	CrossRepo bool
+	// A takeover must start at the commit the person confirmed.
+	Author       string
+	ExpectedHead string
 	// KeepWorktree says the PR's worktree was made again for a person to
 	// resume a session in, so the task must not clear it.
 	KeepWorktree bool

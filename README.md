@@ -97,10 +97,17 @@ for each head, and reviews the PR Dependabot pushes next.
 | Key   | What it does                                            |
 | ----- | ------------------------------------------------------- |
 | `R`   | Review the selected PR now, whatever holds it           |
-| `x x` | Stop the selected review. The first `x` asks            |
+| `x x` | Stop the selected review or fix. The first `x` asks     |
+| `t t` | Take over and fix another author's PR once              |
 | `r`   | Reopen a finished review in a new terminal tab          |
 | `f`   | Type what the reviewers look at in this run (the focus) |
 | `w`   | Stop or start watching for new work                     |
+
+On Review, press `t` to check the author and branch. Press `t` again
+to run `babysit-pr` once. It can push changes and answer review comments.
+Press `esc` to cancel. The PR stays on Review with its original author.
+This action leaves autofix unchanged. It requires a branch in this repo,
+a finished or idle review, and a run that allows posting.
 
 **Maintain** lists your own open PRs and what blocks each one: conflicts, failing
 CI, requested changes, open threads. An approved PR reads `approved`, with the

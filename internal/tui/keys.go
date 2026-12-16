@@ -22,6 +22,7 @@ const (
 	intentOpen
 	intentResume
 	intentReviewNow
+	intentTakeOver
 	intentStop
 	intentFocus
 	// intentAutofix, intentAutofixAll and intentFixAll
@@ -73,6 +74,7 @@ var keyNames = map[string]intent{
 	"o":         intentOpen,
 	"r":         intentResume,
 	"R":         intentReviewNow,
+	"t":         intentTakeOver,
 	"x":         intentStop,
 	"f":         intentFocus,
 	"a":         intentAutofix,
@@ -118,11 +120,12 @@ var helpLines = []keyHelp{
 	{"^d/^u", "scroll the right pane (or space and the page keys)"},
 	{"tab", "switch between Review and Maintain (or ←/→, or click one)"},
 	{"R", "review the selected PR now, whatever holds it"},
-	{"f", "Maintain: fix the selected PR once: its conflicts, review comments and CI, as it needs"},
+	{"t t", "Review: take over and fix once. Confirm before pushing."},
+	{"f", "Maintain: fix the selected PR once (conflicts, comments and CI)"},
 	{"F", "Maintain: fix each PR on the tab that needs it, once; Dependabot's too while d shows them"},
 	{"a", "Maintain: autofix the selected PR: fix it again each time it changes; an approved PR gets only its conflicts fixed"},
 	{"A", "Maintain: autofix all your PRs, and any you open later, but not Dependabot's; on when the view opens, A again turns it off"},
-	{"d", "Maintain: show Dependabot's PRs too, to fix them or autofix them; d again hides them"},
+	{"d", "Maintain: show Dependabot's PRs too. Press d again to hide them."},
 	{"r", "resume the selected review, or your PR's last task, in a new terminal tab"},
 	{"o", "open the selected PR in the browser"},
 	{"x x", "stop the selected review or task; the first x asks"},

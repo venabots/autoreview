@@ -62,7 +62,17 @@ func reviewDetail(row reviewRow, f facts, tail followed) []line {
 		note(byline(row), dimStyle),
 		{},
 	}
-	lines = append(lines, nowLines(row, f)...)
+	if row.failure != "" {
+		lines = append(lines, note(sanitize.Line(row.failure), redStyle))
+	}
+	if row.fix != nil {
+		lines = append(lines, taskLines(*row.fix, row.fixing(), f.now)...)
+	}
+	if row.fixing() {
+		lines = append(lines, note("x x stops the fix", dimStyle))
+	} else if row.job != nil || row.listed != nil {
+		lines = append(lines, nowLines(row, f)...)
+	}
 	if row.running() && row.job.State == engine.JobRunning {
 		lines = append(lines, activityLines(*row.job, tail, f.now)...)
 	}

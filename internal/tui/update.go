@@ -150,6 +150,8 @@ func (m Model) pressed(in intent) (tea.Model, tea.Cmd) {
 			return m.resumingTask()
 		}
 		return m.resuming()
+	case intentTakeOver:
+		return m.takeOverPressed(), nil
 	case intentReviewNow:
 		return m.reviewNow(), nil
 	case intentStop:
@@ -272,6 +274,8 @@ func (m Model) reviewNow() Model {
 	switch {
 	case !ok:
 		return m.flashed("there is no PR to review")
+	case m.taskLive(row.pr):
+		return m.flashed("wait for the fix to end")
 	case row.listed == nil:
 		return m.flashed(fmt.Sprintf("PR #%d is no longer on the list", row.pr))
 	case row.job != nil && !row.job.State.Settled():
@@ -287,6 +291,8 @@ func (m Model) stopPressed() Model {
 	switch {
 	case !ok:
 		return m.flashed("there is no review to stop here")
+	case row.fix != nil && row.fix.State == engine.JobRunning:
+		return m.asking(modal{kind: modalStop, pr: row.pr, what: "task"})
 	case row.job == nil || row.job.State != engine.JobRunning:
 		return m.flashed(fmt.Sprintf("PR #%d has no review running", row.pr))
 	}

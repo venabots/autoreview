@@ -16,9 +16,8 @@ import (
 // It compares the snapshot on screen with the next one, so the same news
 // is said once.
 func (m Model) noticing(next *engine.Snapshot) Model {
-	for _, pr := range next.Mine {
-		why := next.NotStarted[pr.Number]
-		if why != "" && why != m.snap.NotStarted[pr.Number] {
+	for pr, why := range next.NotStarted {
+		if why != "" && why != m.snap.NotStarted[pr] {
 			return m.flashed(sanitize.Line(why))
 		}
 	}

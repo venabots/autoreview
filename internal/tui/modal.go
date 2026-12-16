@@ -15,6 +15,7 @@ const (
 	modalKeys
 	modalQuit
 	modalStop
+	modalTakeOver
 )
 
 // modal is the box over the screen: the key help, or a question before a
@@ -26,8 +27,9 @@ const (
 // as reviews finish, and the answer must stop the review the question was
 // about, not the one that is under the cursor by then.
 type modal struct {
-	kind modalKind
-	pr   int
+	kind   modalKind
+	target engine.TakeOver
+	pr     int
 	// what is the job a stop ends: "review" or "task".
 	what string
 	// top is the first row of the key help on screen, when the help is
@@ -54,6 +56,10 @@ func (m Model) modalPressed(in intent) (tea.Model, tea.Cmd) {
 		return m.closed().quit()
 	case in == intentBack:
 		return m.closed(), nil
+	case m.modal.kind == modalTakeOver && (in == intentUp || in == intentDown):
+		return m.keysPressed(in), nil
+	case m.modal.kind == modalTakeOver && in == intentTakeOver:
+		return m.takeOverConfirmed(), nil
 	case m.modal.kind == modalKeys:
 		return m.keysPressed(in), nil
 	case m.modal.kind == modalQuit && in == intentQuit:
@@ -101,6 +107,11 @@ func (m Model) stopConfirmed() Model {
 // modalChecked closes a stop question whose job has ended. The question
 // would otherwise ask about a review that is no longer there to stop.
 func (m Model) modalChecked() Model {
+	if m.modal.kind == modalTakeOver {
+		if target, why := m.snap.TakeoverTarget(m.modal.target.PR); why != "" || target != m.modal.target {
+			return m.closed().flashed("the PR changed, confirm the fix again")
+		}
+	}
 	if m.modal.kind != modalStop || m.stoppable(m.modal.pr, m.modal.what) {
 		return m
 	}
@@ -138,6 +149,8 @@ type said struct {
 
 func (m Model) modalText() modalText {
 	switch m.modal.kind {
+	case modalTakeOver:
+		return takeoverText(m.modal.target)
 	case modalQuit:
 		t := modalText{title: "Quit autoreview?", hint: []hint{{"q", "quit"}, {"esc", "stay"}}}
 		if m.alive() > 0 {

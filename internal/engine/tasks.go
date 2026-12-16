@@ -118,8 +118,12 @@ func (e *Engine) requestTask(w workers, r run, req task.Request) run {
 		return r
 	}
 	req.KeepWorktree = keptToResume(r.tasks, req.PR)
+	author := req.Author
+	if author == "" {
+		author = e.cfg.Repo.Me
+	}
 	t := taskJob{request: req, job: job{view: Job{
-		PR: req.PR, Title: req.Title, Author: e.cfg.Repo.Me, Task: req.Kind,
+		PR: req.PR, Title: req.Title, Author: author, Task: req.Kind,
 		State: JobPreparing, Orchestrator: e.cfg.Orchestrator,
 	}}}
 	r.tasks = append(slices.Clone(r.tasks), t)
@@ -139,6 +143,10 @@ func (e *Engine) taskReady(w workers, r run, in taskReady) run {
 		return r
 	}
 	t := r.tasks[i]
+	if in.err == nil && t.request.ExpectedHead != "" && t.request.ExpectedHead != in.tree.Head {
+		e.release(w, in.tree)
+		in.err = fmt.Errorf("the branch changed on origin, refresh and confirm again")
+	}
 	switch {
 	case in.err != nil:
 		why := fmt.Sprintf("not %s PR #%d: %s", t.request.Kind.Doing(), t.view.PR, sanitize.Line(in.err.Error()))

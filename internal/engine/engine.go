@@ -360,6 +360,8 @@ func (e *Engine) handle(w workers, r run, in input) run {
 		return e.lookNow(w, r)
 	case IncludeBots:
 		return e.includeBots(w, r, in.On)
+	case TakeOver:
+		return e.takeOver(w, r, in)
 	case RunTask:
 		return e.requestTask(w, r, in.Request)
 	case Babysit:

@@ -72,7 +72,7 @@ type Snapshot struct {
 	Jobs []Job
 	// Earlier is the newest review of each PR from the passes before it.
 	Earlier []Job
-	// Tasks is every task of the run on your own PRs, oldest first.
+	// Tasks is every task of the run, oldest first.
 	Tasks []Job
 	// Babysit is which of your PRs are babysat, and what each has had.
 	Babysit babysit.State

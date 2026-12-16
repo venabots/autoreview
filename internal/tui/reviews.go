@@ -23,7 +23,9 @@ type reviewRow struct {
 	// the list since its review.
 	listed *queue.Row
 	// job is the newest review of the PR in this run, or nil.
-	job *engine.Job
+	job     *engine.Job
+	fix     *engine.Job
+	failure string
 	// place is where the PR is on the list the engine starts a pass from,
 	// or -1 when it has left the list.
 	place int
@@ -55,6 +57,12 @@ const (
 // the rows the next pass starts, not with the reviews that ended: its old
 // verdict must not hide that it is about to be reviewed.
 func (r reviewRow) section() section {
+	if r.fixing() {
+		return sectionRunning
+	}
+	if r.listed == nil && r.job == nil {
+		return sectionSeen
+	}
 	if r.job != nil {
 		switch {
 		case r.job.State == engine.JobQueued:
@@ -112,12 +120,18 @@ func (r reviewRow) title() string {
 	if r.listed != nil {
 		return r.listed.PR.Title
 	}
+	if r.job == nil {
+		return r.fix.Title
+	}
 	return r.job.Title
 }
 
 func (r reviewRow) author() string {
 	if r.listed != nil {
 		return r.listed.PR.Author
+	}
+	if r.job == nil {
+		return r.fix.Author
 	}
 	return r.job.Author
 }
@@ -155,8 +169,23 @@ func reviewRowsOf(s *engine.Snapshot) []reviewRow {
 		n := add(s.Reviews[i].PR.Number)
 		rows[n].listed, rows[n].place = &s.Reviews[i], i
 	}
+	for i := range s.Tasks {
+		n, exists := at[s.Tasks[i].PR]
+		if !exists && !s.Tasks[i].State.Settled() && s.Tasks[i].Author != "" && s.Tasks[i].Author != s.Repo.Me {
+			n = add(s.Tasks[i].PR)
+		} else if !exists {
+			continue
+		}
+		rows[n].fix = &s.Tasks[i]
+	}
+	for i, row := range rows {
+		rows[i].failure = s.NotStarted[row.pr]
+	}
 	slices.SortStableFunc(rows, func(a, b reviewRow) int {
-		return cmp.Or(cmp.Compare(a.section(), b.section()), withinSection(a, b))
+		if order := cmp.Compare(a.section(), b.section()); order != 0 {
+			return order
+		}
+		return withinSection(a, b)
 	})
 	return rows
 }
@@ -202,7 +231,7 @@ func reviewListRows(rows []reviewRow, now time.Time, spin string) []listRow {
 // did, and the two can differ until the next look.
 func rowIcon(row reviewRow, spin string) span {
 	switch {
-	case row.running():
+	case row.running() || row.fixing():
 		return styled(spin, spinnerStyle)
 	case row.job != nil && row.job.State == engine.JobQueued:
 		return styled("·", dimStyle)
@@ -214,6 +243,9 @@ func rowIcon(row reviewRow, spin string) span {
 
 // rowWord is where the row stands, in a word or two and a color.
 func rowWord(row reviewRow, now time.Time) word {
+	if row.fixing() {
+		return word{report.Progress(*row.fix, now), spinnerStyle}
+	}
 	if job, ok := row.finished(); ok {
 		return word{report.Outcome(job) + afterReview(row, now), outcomeColor(job)}
 	}
@@ -223,6 +255,9 @@ func rowWord(row reviewRow, now time.Time) word {
 			return word{text, dimStyle}
 		}
 		return word{text, spinnerStyle}
+	}
+	if row.listed == nil {
+		return word{report.TaskOutcome(*row.fix), outcomeColor(*row.fix)}
 	}
 	return waitWord(*row.listed, now)
 }

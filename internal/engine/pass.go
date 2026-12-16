@@ -74,6 +74,7 @@ func ready(rows []queue.Row) []queue.Row {
 // startPass begins a pass over the given PRs. With none, a run that is not
 // held ends: there is nothing to wait for.
 func (e *Engine) startPass(w workers, r run, rows []queue.Row) run {
+	rows = withoutActiveTasks(r, rows)
 	if len(rows) == 0 {
 		return r
 	}
@@ -524,6 +525,9 @@ func rowsFor(rows []queue.Row, prs []int) []queue.Row {
 // the PR: a second review in the same pass would write over what the first
 // left.
 func (e *Engine) reviewNow(w workers, r run, pr int) run {
+	if liveTask(r.tasks, pr) >= 0 {
+		return r
+	}
 	asked := rowsFor(r.snap.Reviews, []int{pr})
 	if len(asked) == 0 {
 		return r
