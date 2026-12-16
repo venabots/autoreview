@@ -131,20 +131,15 @@ type candidate struct {
 
 // candidates is the PRs on a tab, in the order the list shows them.
 func (m Model) candidates(t tab) []candidate {
-	words := map[int][]string{}
+	out := make([]candidate, 0, len(m.numbers[t]))
 	if t == tabMine {
-		for _, row := range mineRowsOf(m.snap) {
-			words[row.pr.Number] = []string{row.pr.Title, row.pr.Branch}
+		for _, row := range m.mine {
+			out = append(out, candidate{row.pr.Number, []string{row.pr.Title, row.pr.Branch}})
 		}
 	} else {
-		for _, row := range m.reviews() {
-			words[row.pr] = []string{row.title(), row.branch(), row.author()}
+		for _, row := range m.reviews {
+			out = append(out, candidate{row.pr, []string{row.title(), row.branch(), row.author()}})
 		}
-	}
-	rows := m.rows(t)
-	out := make([]candidate, len(rows))
-	for i, row := range rows {
-		out[i] = candidate{pr: row.pr, words: words[row.pr]}
 	}
 	return out
 }
@@ -187,8 +182,8 @@ func numberIn(query string) (int, bool) {
 func (m Model) startsAPRNumber(query string) bool {
 	digits := strings.TrimPrefix(query, "#")
 	for _, t := range []tab{tabReview, tabMine} {
-		for _, row := range m.rows(t) {
-			if strings.HasPrefix(strconv.Itoa(row.pr), digits) {
+		for _, pr := range m.numbers[t] {
+			if strings.HasPrefix(strconv.Itoa(pr), digits) {
 				return true
 			}
 		}
