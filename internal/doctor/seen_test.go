@@ -12,14 +12,14 @@ import (
 // an opencode model with its provider cut off would not run.
 func TestEachModelSeenIsOfferedUnderTheSpecItLastRanUnder(t *testing.T) {
 	got := SeenModels([]ledger.Record{
-		review(10, 1, "approved", claudeOK, glmOK, seat("codex", "gpt-5.6-sol", true)),
-		review(20, 2, "commented", claudeOK, glmDown, seat("codex", "gpt-5.6-sol", false)),
+		review(10, 1, "approved", claudeOK, qwenOK, seat("codex", "gpt-5.6-sol", true)),
+		review(20, 2, "commented", claudeOK, qwenDown, seat("codex", "gpt-5.6-sol", false)),
 		review(30, 3, "approved", seat("codex", "GPT-5.6-sol", true), ledger.PanelEntry{Name: "opencode", OK: ptr(true)}),
 	})
 	want := []Seen{
 		{Spec: "codex:GPT-5.6-sol", Launched: 3, Answered: 2},
 		{Spec: "claude:claude-opus-5-5", Launched: 2, Answered: 2},
-		{Spec: "opencode:zai-coding-plan/glm-5.3", Launched: 2, Answered: 1},
+		{Spec: "opencode:opencode-go/qwen3.7-max", Launched: 2, Answered: 1},
 		{Spec: "opencode", Launched: 1, Answered: 1},
 	}
 	if !reflect.DeepEqual(got, want) {

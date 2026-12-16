@@ -506,7 +506,7 @@ the line from the panel, in this shape:
 
 - **Name** each panelist the way a reader knows it: by its CLI for
   `claude` and `codex`, and by its model for an `opencode` panelist,
-  without the provider prefix (`zai/glm-5.3` is `glm-5.3`).
+  without the provider prefix (`opencode-go/qwen3.7-max` is `qwen3.7-max`).
 - **`<returned>`** lists each panelist that returned `exit 0`, in launch
   order, with `(all clear)` when none of the review's comments came from
   it, or `(small comments only)` when some did. Rule 6 runs only when
@@ -520,9 +520,9 @@ the line from the panel, in this shape:
 
 Examples:
 
-- `Reviewed with claude (all clear) and codex (all clear), but grok and glm-5.3 both failed, so I'm withholding approval for now.`
-- `Reviewed with codex (all clear) and claude (small comments only), but glm-5.2 failed, so I'm withholding approval for now.`
-- `Reviewed with claude (all clear), but codex, grok and glm-5.3 all failed, so I'm withholding approval for now.`
+- `Reviewed with claude (all clear) and codex (all clear), but grok and qwen3.7-max both failed, so I'm withholding approval for now.`
+- `Reviewed with codex (all clear) and claude (small comments only), but qwen3.7-max failed, so I'm withholding approval for now.`
+- `Reviewed with claude (all clear), but codex, grok and qwen3.7-max all failed, so I'm withholding approval for now.`
 
 The line is still fixed for a given panel result, so a re-run with the
 same result gives the same line.
@@ -641,7 +641,7 @@ review for real (it's read-only) but submit nothing. Write:
   would be submitted). `body` is the first line of the review body, or
   `null` with no review. `coverage` is the returned/launched count (a
   quorum ≥ 75% passes — e.g. `"3/4"`). Examples:
-  `{ "approve": false, "event": "COMMENT", "reason": "coverage 2/4 below 75%", "body": "Reviewed with claude (all clear) and codex (all clear), but grok and glm-5.3 both failed, so I'm withholding approval for now.", "coverage": "2/4" }`,
+  `{ "approve": false, "event": "COMMENT", "reason": "coverage 2/4 below 75%", "body": "Reviewed with claude (all clear) and codex (all clear), but grok and qwen3.7-max both failed, so I'm withholding approval for now.", "coverage": "2/4" }`,
   `{ "approve": false, "event": "REQUEST_CHANGES", "reason": "1 should-fix finding", "body": "Just one thing I think we should update before this gets in.", "coverage": "3/3" }`,
   `{ "approve": false, "event": "COMMENT", "reason": "risk HIGH above --max-risk medium: a migration in packages/db", "body": "LGTM. This PR is high risk, so a person approves it.", "coverage": "3/3" }`,
   and on a pass with one panelist lost:
