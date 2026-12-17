@@ -2,6 +2,7 @@ package reviews
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -21,6 +22,7 @@ const (
 	filesAt       = "repos/acme/widgets/pulls/9/files?per_page=100"
 	lookup        = "default branch"
 	files         = "files"
+	texts         = "texts"
 )
 
 type answer struct {
@@ -40,11 +42,32 @@ func at(path, ref string) string { return path + "@" + ref }
 type github map[string]answer
 
 func (g github) run(_ context.Context, args ...string) ([]byte, error) {
+	if strings.Contains(args[len(args)-1], "... on Blob") {
+		return g.texts(args)
+	}
 	a, found := g[callOf(args)]
 	if !found {
 		return nil, errors.New("gh api: gh: Not Found (HTTP 404)")
 	}
 	return []byte(a.out), a.err
+}
+
+// texts answers the one query that asks for many files: a null for each
+// path with no answer.
+func (g github) texts(args []string) ([]byte, error) {
+	if a, found := g[texts]; found {
+		return []byte(a.out), a.err
+	}
+	found := map[string]any{}
+	for _, arg := range args {
+		if alias, name, isPath := strings.Cut(arg, "="+trustedCommit+":"); isPath {
+			found[alias] = nil
+			if a, there := g[at(name, trustedCommit)]; there {
+				found[alias] = map[string]any{"text": a.out}
+			}
+		}
+	}
+	return json.Marshal(map[string]any{"data": map[string]any{"repository": found}})
 }
 
 func (g github) with(key string, a answer) github {
@@ -167,6 +190,7 @@ func TestAReadThatFailsSaysWhy(t *testing.T) {
 		{"a review with a mistake", withADR().with(at(Dir+"/adr.md", trustedCommit), ok("no header\n")), "+++"},
 		{"a directory inside", withADR().with(at(Dir, trustedCommit), ok("adr.md\tfile\nold\tdir\n")), "old"},
 		{"the PR's files do not answer", withADR().with(files, fails("gh: HTTP 503")), "PR's files"},
+		{"the guidance does not answer", withADR().with(texts, fails("gh: HTTP 503")), "REVIEW.md"},
 		{"two reviews cover the PR", withADR().
 			with(at(Dir, trustedCommit), ok("adr.md\tfile\ndocs.md\tfile\n")).
 			with(at(Dir+"/docs.md", trustedCommit), ok("+++\npaths = [\"docs/**\"]\n+++\nCheck the docs.\n")), "adr, docs"},
@@ -207,5 +231,21 @@ func TestTheReviewsAreReadAtTheDefaultBranchsCommit(t *testing.T) {
 	}
 	if len(refs) == 0 {
 		t.Error("nothing was read")
+	}
+}
+
+// A REVIEW.md at the root covers every PR, so the run asks for copies that
+// can read it before it starts. One that only names a risk script gives the
+// reviewers nothing.
+func TestARootREVIEWmdCountsAsAReviewWhenItSaysSomethingToReviewers(t *testing.T) {
+	for body, want := range map[string]bool{
+		"Check the money.\n":           true,
+		"Risk script: `bin/pr-risk`\n": false,
+	} {
+		g := github{lookup: withADR()[lookup], at("REVIEW.md", trustedCommit): ok(body)}
+		got, err := Defined(context.Background(), g.run, repo.Context{Owner: "acme", Name: "widgets"})
+		if err != nil || got != want {
+			t.Errorf("Defined with %q = %v %v, want %v", body, got, err, want)
+		}
 	}
 }
