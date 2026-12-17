@@ -65,22 +65,22 @@ func TestRowAtMapsAClickToARow(t *testing.T) {
 }
 
 func TestTheSelectionFollowsThePRNotThePosition(t *testing.T) {
-	c := placed(cursor{}, rowsNumbered(9, 8, 6), 1, 10)
+	c := placed(cursor{}, []int{9, 8, 6}, 1, 10)
 	if c.pr != 8 {
 		t.Fatalf("placed on row 1 selected #%d, want #8", c.pr)
 	}
-	reordered := rowsNumbered(6, 9, 8)
+	reordered := []int{6, 9, 8}
 	if got := indexOf(reordered, c.pr); got != 2 {
 		t.Errorf("after the rows moved the selection is on row %d, want 2", got)
 	}
-	gone := rowsNumbered(6, 9)
+	gone := []int{6, 9}
 	if got := indexOf(gone, c.pr); got != 0 {
 		t.Errorf("after the PR left, the selection is on row %d, want 0", got)
 	}
 }
 
 func TestMovedStopsAtBothEnds(t *testing.T) {
-	rows := rowsNumbered(9, 8, 6)
+	rows := []int{9, 8, 6}
 	top := moved(cursor{pr: 9}, rows, -1, 10)
 	if top.pr != 9 {
 		t.Errorf("moving up from the first row selected #%d, want #9", top.pr)
@@ -121,4 +121,18 @@ func TestListLinesDrawFromTheOffset(t *testing.T) {
 	if want := "alice|eight|bob|"; strings.Join(got, "|") != want {
 		t.Errorf("listLines drew %q, want %q", strings.Join(got, "|"), want)
 	}
+}
+
+func TestScrollingByHalfARowKeepsTheSelectionOnItsPR(t *testing.T) {
+	m, _ := newModel(t, 120, 6)
+	m = press(t, m, "G")
+	got := []string{}
+	for i := 2; i < 5; i++ {
+		got = append(got, strings.TrimSpace(ansi.Strip(listPart(m, i))))
+	}
+	if want := "@carol carol/docs|✓ #5 · approved|@dave dave/sdk"; strings.Join(got, "|") != want {
+		t.Errorf("last three lines are %q, want %q", got, want)
+	}
+	wantSolidBar(t, "last row", listPart(m, 3))
+	wantSolidBar(t, "last branch", listPart(m, 4))
 }

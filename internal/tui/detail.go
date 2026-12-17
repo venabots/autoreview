@@ -37,7 +37,7 @@ func field(name string, value word) line {
 	}
 }
 
-func note(s string, style lipgloss.Style) line {
+func note(s string, style spanStyle) line {
 	return line{styled(s, style)}
 }
 
@@ -255,7 +255,7 @@ func rebaseReason(row queue.Row) string {
 	return "waits for Dependabot to rebase it: " + why + ". Its next push is reviewed as usual"
 }
 
-func waitStyle(w queue.Wait) lipgloss.Style {
+func waitStyle(w queue.Wait) spanStyle {
 	switch w {
 	case queue.WaitChecks, queue.WaitStacked, queue.WaitRebase:
 		return yellowStyle

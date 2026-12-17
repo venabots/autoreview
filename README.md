@@ -565,6 +565,14 @@ cd autoreview && go build -o autoreview ./cmd/autoreview
 The binary is self-contained: the review skills and the panel prompts are built
 in.
 
+For a smaller binary, build with the `compact` tag. The review pane shows
+the Markdown source with line wrapping. This build omits the Markdown
+renderer and syntax highlighting. The reviews posted to GitHub stay the same.
+
+```sh
+go build -tags compact -ldflags="-s -w" -o autoreview ./cmd/autoreview
+```
+
 ## Develop
 
 ```sh

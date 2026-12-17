@@ -32,7 +32,7 @@ func (m Model) View() tea.View {
 // wide as the terminal.
 func (m Model) frame() string {
 	w := m.lay.width
-	rows := []string{}
+	rows := make([]string, 0, m.lay.height)
 	if m.lay.header.h > 0 {
 		rows = append(rows, fit(headerLine(m.snap), w).render(false))
 	}
@@ -88,7 +88,7 @@ func editorLine(label string, input textinput.Model, note, help string, w int) s
 // them on a wide screen, stacked with a rule between them on a narrow one.
 func (m Model) body() []string {
 	list := m.listPane()
-	pane := exactly(highlighted(strings.Split(m.pane.View(), "\n"), m.pane.YOffset(), m.sel), m.lay.detail.h)
+	pane := highlighted(m.paneLines, m.pane.YOffset(), m.sel)
 	if m.lay.wide {
 		rule := dimStyle.Render("│") + " "
 		out := make([]string, len(list))
@@ -107,7 +107,17 @@ func (m Model) body() []string {
 // listPane is the list on the shown tab. Until that list has been read,
 // its first row is a spinner and what it waits for, where the PRs will be.
 func (m Model) listPane() []string {
-	lines := listLines(m.rows(m.tab), m.cursors[m.tab], m.lay.list.w, m.lay.list.h)
+	c := m.cursors[m.tab]
+	firstRow := c.offset / rowLines
+	end := min((c.offset+m.lay.list.h+rowLines-1)/rowLines, len(m.numbers[m.tab]))
+	c.offset %= rowLines
+	var rows []listRow
+	if m.tab == tabMine {
+		rows = mineListRows(m.mine[firstRow:end], m.snap.Babysit, m.now, m.spin.View())
+	} else {
+		rows = reviewListRows(m.reviews[firstRow:end], m.now, m.spin.View())
+	}
+	lines := listLines(rows, c, m.lay.list.w, m.lay.list.h)
 	what := m.reading()
 	if what == "" || len(lines) == 0 {
 		return lines
@@ -149,9 +159,9 @@ func (m Model) status() word {
 		return word{"could not read your PRs: " + sanitize.Line(m.snap.MineErr) + "; this list is from the last look", redStyle}
 	}
 	if m.tab == tabMine {
-		return statusText(m.snap, mineTally(m.snap), m.now, m.spin.View())
+		return statusText(m.snap, mineTally(m.snap, m.mine), m.now, m.spin.View())
 	}
-	return statusText(m.snap, reviewTally(m.snap, m.reviews()), m.now, m.spin.View())
+	return statusText(m.snap, reviewTally(m.snap, m.reviews), m.now, m.spin.View())
 }
 
 // paneContent is what the right pane shows, and a key that names it.
@@ -210,16 +220,11 @@ func (m Model) noReviews() string {
 }
 
 func (m Model) mineContent() (string, []line) {
-	pr, ok := m.selected()
+	row, ok := m.selectedMine()
 	if !ok {
 		return "mine/none", emptyPane(m.noMine())
 	}
-	for _, row := range mineRowsOf(m.snap) {
-		if row.pr.Number == pr {
-			return fmt.Sprintf("mine/%d", pr), mineDetail(row, m.snap.Babysit, m.snap.AutofixApproved, m.now)
-		}
-	}
-	return "mine/none", nil
+	return fmt.Sprintf("mine/%d", row.pr.Number), mineDetail(row, m.snap.Babysit, m.snap.AutofixApproved, m.now)
 }
 
 func (m Model) noMine() string {

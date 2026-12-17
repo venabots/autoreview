@@ -6,8 +6,6 @@ import (
 	"slices"
 	"time"
 
-	"charm.land/lipgloss/v2"
-
 	"github.com/venabots/autoreview/internal/engine"
 	"github.com/venabots/autoreview/internal/queue"
 	"github.com/venabots/autoreview/internal/report"
@@ -244,7 +242,7 @@ func afterReview(row reviewRow, now time.Time) string {
 	return ""
 }
 
-func outcomeColor(job engine.Job) lipgloss.Style {
+func outcomeColor(job engine.Job) spanStyle {
 	switch job.State {
 	case engine.JobTimedOut:
 		return yellowStyle

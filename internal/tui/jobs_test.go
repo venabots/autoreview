@@ -109,9 +109,9 @@ func TestAFinishedReviewShowsWhatItFoundAndItsText(t *testing.T) {
 		"spent     4m00s · $0.42 · claude-fable-5", "session   "+sessionOf6,
 		"resume    r opens it in a new tab, or run:", "cd /sandbox/repo && claude --resume "+sessionOf6,
 		"not approved yet because:", "- [MEDIUM] (money, irreversible) src/pay.rs:88 — a retried checkout charges the card twice",
-		"REVIEW", "Overview", "The change adds a retry to the checkout.", "charges twice",
+		"REVIEW", "Overview", "retry", "charges twice",
 	)
-	wantNotOnScreen(t, m, "**retry**", "no review text at")
+	wantNotOnScreen(t, m, "no review text at")
 }
 
 func TestAReviewWhoseTextIsNotThereSaysWhereItWouldBe(t *testing.T) {
