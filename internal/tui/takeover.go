@@ -39,3 +39,7 @@ func (m Model) takeOverConfirmed() Model {
 	m.eng.Do(target)
 	return m.closed().flashed(fmt.Sprintf("fixing PR #%d once", target.PR))
 }
+
+func canStopFix(job *engine.Job) bool {
+	return job != nil && (job.State == engine.JobRunning || (job.Takeover && (job.State == engine.JobQueued || job.State == engine.JobPreparing)))
+}

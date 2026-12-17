@@ -59,6 +59,10 @@ func (m Model) taskPressed(k task.Kind) Model {
 		return m.flashed(babysit.ForkError{PR: pr}.Error())
 	case row.live():
 		return m.flashed(fmt.Sprintf("PR #%d has a task running already", pr))
+	case m.snap.AwaitingHead(row.pr.Branch):
+		return m.flashed("refresh the PR list first")
+	case m.snap.MaintenanceBlocked(pr, row.pr.Branch):
+		return m.flashed("wait for the review or fix on this branch to end")
 	}
 	m.eng.Do(engine.RunTask{Request: task.Request{PR: pr, Kind: k, Title: row.pr.Title, Branch: row.pr.Branch, CrossRepo: row.pr.CrossRepo}})
 	return m.flashed(fmt.Sprintf("%s PR #%d", k.Doing(), pr))
@@ -74,7 +78,7 @@ func (m Model) fixAllPressed() Model {
 	if why := m.snap.Refusals[task.Fix]; why != "" {
 		return m.flashed("not fixing your PRs: " + why)
 	}
-	n := len(babysit.ToFix(m.snap.Mine, m.taskLive))
+	n := len(babysit.ToFix(m.snap.Mine, m.snap.BusyForMaintenance(m.snap.Mine)))
 	if n == 0 {
 		return m.flashed("none of your PRs needs a fix now")
 	}

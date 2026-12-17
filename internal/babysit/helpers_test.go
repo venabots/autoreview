@@ -14,7 +14,7 @@ func pr(n int) mine.PR {
 	return mine.PR{
 		Number:    n,
 		Title:     "My own work",
-		Branch:    "me/my-own-work",
+		Branch:    fmt.Sprintf("me/work-%d", n),
 		Head:      "sha1",
 		UpdatedAt: "2026-10-07T10:00:00Z",
 		Review:    mine.ReviewRequired,

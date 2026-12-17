@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/venabots/autoreview/internal/engine"
+	"github.com/venabots/autoreview/internal/sanitize"
 )
 
 type modalKind int
@@ -108,7 +109,11 @@ func (m Model) stopConfirmed() Model {
 // would otherwise ask about a review that is no longer there to stop.
 func (m Model) modalChecked() Model {
 	if m.modal.kind == modalTakeOver {
-		if target, why := m.snap.TakeoverTarget(m.modal.target.PR); why != "" || target != m.modal.target {
+		target, why := m.snap.TakeoverTarget(m.modal.target.PR)
+		if why != "" {
+			return m.closed().flashed(sanitize.Line(why))
+		}
+		if target != m.modal.target {
 			return m.closed().flashed("the PR changed, confirm the fix again")
 		}
 	}
@@ -119,14 +124,13 @@ func (m Model) modalChecked() Model {
 	return m.closed().flashed(fmt.Sprintf("PR #%d's %s ended before it was stopped", pr, what))
 }
 
-// stoppable says the PR has a job of that kind with a process to stop.
 func (m Model) stoppable(pr int, what string) bool {
 	jobs := m.snap.Jobs
 	if what == "task" {
 		jobs = m.snap.Tasks
 	}
 	for _, job := range jobs {
-		if job.PR == pr && job.State == engine.JobRunning {
+		if job.PR == pr && (job.State == engine.JobRunning || (what == "task" && m.tab == tabReview && canStopFix(&job))) {
 			return true
 		}
 	}

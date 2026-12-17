@@ -76,7 +76,8 @@ upgrade those too (see [Review skills](#review-skills)).
   Move the command to `$AUTOREVIEW_CMD`, or unset the variable.
 - In the view, `w` no longer stops the autofix of your own PRs. `a` and `A` do
   that. Babysitting is now called autofix, on `a` and `A` in place of `b` and
-  `B`. `F` fixes all your PRs once. `c` and `u` are gone: `f` does both.
+  `B`. `F` fixes the first eligible PR on each branch.
+  `f` replaces both `c` and `u`.
 - The ledger and the review sessions carry over. `autoreview stats` reads the
   same file, and `--continue` finds the sessions 0.24 made.
 
@@ -105,7 +106,8 @@ for each head, and reviews the PR Dependabot pushes next.
 
 On Review, press `f` to check the author and branch. Press `f` again
 to run `babysit-pr` once. It can push changes and answer review comments.
-Press `esc` to cancel. The PR stays on Review with its original author.
+Press `esc` to cancel. After confirmation, `x x` stops a waiting or running fix.
+The PR stays on Review with its original author.
 This action leaves autofix unchanged. It requires a branch in this repo,
 a finished or idle review, and a run that allows posting.
 
@@ -117,13 +119,17 @@ yours, so you can fix the bumps that break the build: Dependabot never does.
 | Key   | What it does                                                     |
 | ----- | ---------------------------------------------------------------- |
 | `f`   | Fix the selected PR once: conflicts, comments and CI             |
-| `F`   | Fix each PR on the tab that needs it, once                       |
+| `F`   | Fix each PR that needs work, one PR per branch                   |
 | `a`   | Autofix the PR: fix it again each time it changes and needs it   |
 | `A`   | Autofix all your PRs, and any you open later. On at the start    |
 | `r`   | Reopen the last task in its worktree, if it was kept or is yours |
 | `x x` | Stop the running task. The first `x` asks                        |
 | `d`   | Show Dependabot's PRs too, or hide them. Off at the start. `A`   |
 |       | leaves their autofix off: `a` turns it on for one                |
+
+If several PRs share a branch, `F` fixes the first eligible PR on that branch.
+After the fix ends, check the other PRs for unresolved comments.
+Use `f` to fix a specific PR.
 
 On both tabs, `/` finds a PR: type its number, or words from its title, branch
 or author, and the selection moves as you type. Typing a number starts it too,
@@ -152,8 +158,8 @@ first.
 
 `f` runs once. It merges the base in, answers the review comments and fixes
 failing CI, in that order, and skips each step that has nothing to do. `F` does
-the same for each of your PRs that needs it. `a` and `A` are the loop: at each
-look, an autofixed PR that needs work and has changed gets the same fix as `f`.
+the same for the first eligible PR on each branch. With `a` and `A`, autofix
+checks each PR again and runs `f` when the PR changes and needs work.
 
 Autofix is on for all your PRs when the view opens, as watching is. Press `A` to
 turn it off, or `a` to turn it off for one PR. `--once` opens the view with

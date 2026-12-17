@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -44,10 +45,11 @@ type taskReaped struct {
 }
 
 type taskSettled struct {
-	pr      int
-	verdict string
-	read    bool
-	kept    string
+	neverRan bool
+	pr       int
+	verdict  string
+	read     bool
+	kept     string
 }
 
 type taskGuard struct{ pr int }
@@ -59,6 +61,7 @@ func (taskGuard) input()   {}
 
 // taskJob is one task as the engine holds it.
 type taskJob struct {
+	cancelPrepare context.CancelFunc
 	job
 	request task.Request
 	tree    worktree.Prepared
@@ -110,6 +113,8 @@ func (e *Engine) requestTask(w workers, r run, req task.Request) run {
 		why = "a job on it is already running"
 	case reopening(r.tasks, req.PR):
 		why = "its worktree is being made again"
+	case req.ExpectedHead == "" && r.currentJobs().MaintenanceBlocked(req.PR, req.Branch):
+		return e.refuseFix(r, req.PR, "a review or fix on this branch is already active")
 	default:
 		why = e.refusal(req.Kind)
 	}
@@ -123,15 +128,19 @@ func (e *Engine) requestTask(w workers, r run, req task.Request) run {
 		author = e.cfg.Repo.Me
 	}
 	t := taskJob{request: req, job: job{view: Job{
-		PR: req.PR, Title: req.Title, Author: author, Task: req.Kind,
+		PR: req.PR, Title: req.Title, Author: author, Task: req.Kind, Branch: req.Branch, Takeover: req.ExpectedHead != "",
 		State: JobPreparing, Orchestrator: e.cfg.Orchestrator,
 	}}}
+	if t.view.Takeover {
+		t.view.State = JobQueued
+	} else {
+		t.cancelPrepare = e.prepareTask(w, req)
+	}
 	r.tasks = append(slices.Clone(r.tasks), t)
 	r.snap.NotStarted = withoutNote(r.snap.NotStarted, req.PR)
-	w.group.Go(func() {
-		tree, err := e.deps.Prepare(w.ctx, req)
-		e.in.put(taskReady{pr: req.PR, tree: tree, err: err})
-	})
+	if t.view.Takeover {
+		return e.fillTasks(w, r)
+	}
 	return r
 }
 
@@ -143,11 +152,12 @@ func (e *Engine) taskReady(w workers, r run, in taskReady) run {
 		return r
 	}
 	t := r.tasks[i]
-	if in.err == nil && t.request.ExpectedHead != "" && t.request.ExpectedHead != in.tree.Head {
-		e.release(w, in.tree)
-		in.err = fmt.Errorf("the branch changed on origin, refresh and confirm again")
+	if t.view.Takeover {
+		return e.takeoverReady(w, r, i, in)
 	}
 	switch {
+	case t.dropped && errors.Is(in.err, context.Canceled):
+		return withoutTask(r, i)
 	case in.err != nil:
 		why := fmt.Sprintf("not %s PR #%d: %s", t.request.Kind.Doing(), t.view.PR, sanitize.Line(in.err.Error()))
 		e.journal(Noted{Text: why})
@@ -172,22 +182,31 @@ func (e *Engine) release(w workers, tree worktree.Prepared) {
 
 // fillTasks starts queued tasks while a slot is free.
 func (e *Engine) fillTasks(w workers, r run) run {
-	for i := range r.tasks {
-		if busySlots(r) >= max(e.cfg.Jobs, 1) {
-			break
+	for i := 0; i < len(r.tasks) && busySlots(r) < max(e.cfg.Jobs, 1); {
+		t := r.tasks[i]
+		if t.view.State == JobQueued {
+			if !t.view.Takeover {
+				r = e.startTask(w, r, i)
+			} else {
+				if why := r.snap.changedTarget(t.request); why != "" {
+					r = e.refuseFix(withoutTask(r, i), t.view.PR, why)
+					continue
+				}
+				t.view.State = JobPreparing
+				t.cancelPrepare = e.prepareTask(w, t.request)
+				r = withTask(r, i, t)
+			}
 		}
-		if r.tasks[i].view.State == JobQueued {
-			r = e.startTask(w, r, i)
-		}
+		i++
 	}
 	return r
 }
 
-// busySlots counts the reviews and the tasks whose process is alive.
+// A takeover holds its slot while preparing, so a checked commit never waits.
 func busySlots(r run) int {
 	n := running(r.jobs)
 	for _, t := range r.tasks {
-		if t.view.State == JobRunning {
+		if t.view.State == JobRunning || (t.view.State == JobPreparing && t.view.Takeover) {
 			n++
 		}
 	}
@@ -261,12 +280,9 @@ func (e *Engine) taskOutcome(ctx context.Context, pr int, before string, tree wo
 // worktree back: nothing else would, and it would stay on disk.
 func (e *Engine) taskFailedToStart(w workers, r run, i int, err error) run {
 	t := r.tasks[i]
-	t.view.State = JobFailed
 	t.view.Outcome = review.OutcomeWord(review.Exit{Code: exitNotStarted}, false)
 	t.view.Error = sanitize.Line(err.Error())
-	e.release(w, t.tree)
-	e.journal(JobFinished{Job: t.view})
-	return taskEnded(withTask(r, i, t), t.view.PR)
+	return e.cleanUnstartedTask(w, r, i, t)
 }
 
 func runningTask(r run, pr int) int {
@@ -321,6 +337,9 @@ func (e *Engine) taskSettled(w workers, r run, in taskSettled) run {
 		return r
 	}
 	t := r.tasks[i]
+	if in.neverRan {
+		return e.afterCleanup(r, i, in.kept)
+	}
 	switch state := review.Classify(t.exit, t.guardTripped, false); {
 	case t.stopped:
 		t.view.State = JobFailed
@@ -342,42 +361,18 @@ func (e *Engine) taskSettled(w workers, r run, in taskSettled) run {
 		e.journal(Noted{Text: fmt.Sprintf("PR #%d's worktree has %s: %s", t.view.PR, in.kept, t.tree.Path)})
 	}
 	e.journal(JobFinished{Job: t.view})
-	return e.refreshMine(w, taskEnded(withTask(r, i, t), t.view.PR))
-}
-
-// stopTask stops one task a person pointed at.
-func (e *Engine) stopTask(r run, pr int) (run, bool) {
-	i := runningTask(r, pr)
-	if i < 0 {
-		return r, false
-	}
-	t := r.tasks[i]
-	t.stopped = true
-	t.proc.Stop()
-	e.journal(Noted{Text: fmt.Sprintf("stopped the task on PR #%d", pr)})
-	return withTask(r, i, t), true
-}
-
-// stopTasks stops every live task when the run ends. A queued task never
-// starts and gives its worktree back. A task still making its worktree
-// gives it back when it is made.
-func (e *Engine) stopTasks(w workers, r run) run {
-	tasks := []taskJob{}
-	for _, t := range r.tasks {
-		switch t.view.State {
-		case JobRunning:
-			t.stopped = true
-			t.proc.Stop()
-		case JobQueued:
-			e.release(w, t.tree)
-			continue
-		case JobPreparing:
-			t.dropped = true
+	r = taskEnded(withTask(r, i, t), t.view.PR)
+	if t.view.Branch != "" {
+		for _, p := range r.looked {
+			if !p.CrossRepo && p.Branch == t.view.Branch && p.Number != t.view.PR && r.snap.Babysit.Fixes(p.Number) > 0 {
+				r = taskEnded(r, p.Number)
+			}
 		}
-		tasks = append(tasks, t)
 	}
-	r.tasks = tasks
-	return r
+	if t.view.Takeover || (t.view.Branch != "" && (r.snap.Looking || r.snap.Truncated || r.snap.ListErr != "")) || r.snap.hasReviewBranch(t.view.Branch) {
+		return e.lookAfterFix(w, r, t)
+	}
+	return e.refreshMine(w, r)
 }
 
 // tasksQuiet says no task holds a process or a worktree it has not given

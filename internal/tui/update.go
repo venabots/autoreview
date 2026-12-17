@@ -279,6 +279,10 @@ func (m Model) reviewNow() Model {
 		return m.flashed("wait for the fix to end")
 	case row.listed == nil:
 		return m.flashed(fmt.Sprintf("PR #%d is no longer on the list", row.pr))
+	case !row.listed.PR.CrossRepo && m.snap.FixingBranch(row.listed.PR.Branch):
+		return m.flashed("wait for the fix to end")
+	case !row.listed.PR.CrossRepo && m.snap.FixPending(row.listed.PR.Branch):
+		return m.flashed("refresh the PR list first")
 	case row.job != nil && !row.job.State.Settled():
 		return m.flashed(fmt.Sprintf("PR #%d is being reviewed already", row.pr))
 	}
@@ -292,7 +296,7 @@ func (m Model) stopPressed() Model {
 	switch {
 	case !ok:
 		return m.flashed("there is no review to stop here")
-	case row.fix != nil && row.fix.State == engine.JobRunning:
+	case canStopFix(row.fix):
 		return m.asking(modal{kind: modalStop, pr: row.pr, what: "task"})
 	case row.job == nil || row.job.State != engine.JobRunning:
 		return m.flashed(fmt.Sprintf("PR #%d has no review running", row.pr))

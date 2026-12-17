@@ -16,6 +16,7 @@ func TestFixAllStartsOneFixOnEachPRThatNeedsWorkAndNeverAnother(t *testing.T) {
 		clean := threaded(3)
 		clean.ThreadIDs = nil
 		approved := threaded(5)
+		approved.Branch = "me/other"
 		approved.Review = mine.ReviewApproved
 		m.set(threaded(4), clean, approved)
 		b := newBench(t, held(setup{deps: m.deps(f), edit: func(c *Config) { watchedEvery(c); c.Jobs = 2 }}))

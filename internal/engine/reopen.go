@@ -51,6 +51,13 @@ func keptToResume(tasks []taskJob, pr int) bool {
 	return slices.ContainsFunc(tasks, func(t taskJob) bool { return t.view.PR == pr && t.view.Kept == KeptToResume })
 }
 
+// A clean checkout can still belong to a session on another PR.
+func (s Snapshot) reservedForResume(pr int, branch string) bool {
+	return branch != "" && slices.ContainsFunc(s.Tasks, func(t Job) bool {
+		return t.Branch == branch && (t.Reopening || (t.PR != pr && t.Kept == KeptToResume))
+	})
+}
+
 // reopenTask starts making a worktree again, off the engine's goroutine,
 // or says why it does not. A second ask while one is under way does
 // nothing: the first one's answer is the one the view waits for.
@@ -68,6 +75,8 @@ func (e *Engine) reopenTask(w workers, r run, pr int) run {
 		why = "it has had no task in this run"
 	case !r.tasks[i].view.State.Settled():
 		why = "its task is still running"
+	case branchBusy(r.tasks, r.tasks[i].view.Branch):
+		why = "a task is using the branch"
 	case r.tasks[i].view.Kept != "" || r.tasks[i].view.Yours:
 		why = "it is still there"
 	}

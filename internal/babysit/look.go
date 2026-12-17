@@ -32,13 +32,17 @@ func (s State) Look(list []mine.PR, busy func(pr int) bool, rules Rules) (State,
 	}
 	next := State{all: s.all, prs: keepOpen(s.prs, open), watches: keepOpen(s.watches, open)}
 	var due []Due
+	reserved := map[string]bool{}
 	for _, pr := range list {
-		if !next.Covers(pr) || (busy != nil && busy(pr.Number)) {
+		if reserved[pr.Branch] || !next.Covers(pr) || (busy != nil && busy(pr.Number)) {
 			continue
 		}
 		w, kind, fix := step(next.watches[pr.Number], pr, rules)
 		next.watches[pr.Number] = w
 		if fix {
+			if pr.Branch != "" {
+				reserved[pr.Branch] = true
+			}
 			due = append(due, Due{PR: pr.Number, Kind: kind})
 		}
 	}

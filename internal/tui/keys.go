@@ -118,7 +118,7 @@ var helpLines = []keyHelp{
 	{"R", "review the selected PR now, whatever holds it"},
 	{"f", "fix the selected PR once. On Review, press f again to confirm the branch."},
 	{"F", "Review: edit the review focus"},
-	{"F", "Maintain: fix each PR on the tab that needs it, once; Dependabot's too while d shows them"},
+	{"F", "Maintain: fix each PR on the tab that needs it, one PR per branch"},
 	{"a", "Maintain: autofix the selected PR: fix it again each time it changes; an approved PR gets only its conflicts fixed"},
 	{"A", "Maintain: autofix all your PRs, and any you open later, but not Dependabot's; on when the view opens, A again turns it off"},
 	{"d", "Maintain: show Dependabot's PRs too. Press d again to hide them."},

@@ -15,8 +15,7 @@ const (
 	JobQueued JobState = iota
 	// JobRunning means its process is alive.
 	JobRunning
-	// JobFinishing means its process has ended and its slot is free. What it
-	// left behind is being read, and GitHub is being asked what landed.
+	// JobFinishing holds the branch during readback or cleanup, but frees the slot.
 	JobFinishing
 	// JobDone means the review ran to its end. It says nothing about the
 	// verdict: a review that requested changes is done.
@@ -34,15 +33,18 @@ func (s JobState) Settled() bool {
 	return s == JobDone || s == JobFailed || s == JobTimedOut
 }
 
-// Job is one review as a reader sees it. The engine publishes these in
+// Job is one review or task as a reader sees it. The engine publishes these in
 // each snapshot. Like the snapshot, a published Job is never changed.
 type Job struct {
 	PR int
-	// Task is the work: a review, or a task on one of your own PRs.
-	Task   task.Kind
-	Title  string
-	Author string
-	State  JobState
+	// Branch identifies the branch on origin shared by PRs with different bases.
+	Branch string
+	// Takeover jobs can be stopped before their process starts.
+	Takeover bool
+	Task     task.Kind
+	Title    string
+	Author   string
+	State    JobState
 	// Orchestrator is the agent that ran, or runs, the review.
 	Orchestrator review.Orchestrator
 	// Verdicts is which events the review was allowed to submit.
