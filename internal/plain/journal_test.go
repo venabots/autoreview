@@ -32,6 +32,7 @@ func TestSay(t *testing.T) {
 			"reviewing 5 PRs, 2 at a time\nlogs: /logs/run-1/pass-1\n\n", ""},
 		{"a review starts", engine.JobStarted{Job: engine.Job{PR: 9, Author: "alice"}}, "start   #9 @alice (reviewing)\n", ""},
 		{"a re-check starts", engine.JobStarted{Job: engine.Job{PR: 9, Author: "alice", Resumed: true}}, "start   #9 @alice (rechecking)\n", ""},
+		{"a repository's review starts", engine.JobStarted{Job: engine.Job{PR: 9, Author: "alice", Review: "adr"}}, "start   #9 @alice (reviewing, adr review)\n", ""},
 		{"a review with no author", engine.JobStarted{Job: engine.Job{PR: 9}}, "start   #9 (reviewing)\n", ""},
 		{"an author with an escape", engine.JobStarted{Job: engine.Job{PR: 9, Author: "al\x1bice"}}, "start   #9 @alice (reviewing)\n", ""},
 		{"a review that approved", engine.JobFinished{Job: engine.Job{PR: 9, State: engine.JobDone, Verdict: "approved", Elapsed: 63 * time.Second, Trailer: blocked()}},

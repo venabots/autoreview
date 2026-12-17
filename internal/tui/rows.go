@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"charm.land/lipgloss/v2"
-
 	"github.com/venabots/autoreview/internal/mine"
 	"github.com/venabots/autoreview/internal/prs"
 	"github.com/venabots/autoreview/internal/queue"
@@ -17,7 +15,7 @@ import (
 // word is a state in a word or two, and the color that says how urgent.
 type word struct {
 	text  string
-	style lipgloss.Style
+	style spanStyle
 }
 
 func headLine(icon span, number int, state word) line {
@@ -65,7 +63,7 @@ func waitWord(row queue.Row, now time.Time) word {
 	return word{words.Wait(row, now), waitColor(row)}
 }
 
-func waitColor(row queue.Row) lipgloss.Style {
+func waitColor(row queue.Row) spanStyle {
 	switch row.Wait {
 	case queue.WaitChecks:
 		if row.PR.CI == prs.CIFailing {
@@ -95,7 +93,7 @@ func blockerWord(pr mine.PR) word {
 	return word{words.Blocker(pr), blockerColor(pr.Blocker())}
 }
 
-func blockerColor(b mine.Blocker) lipgloss.Style {
+func blockerColor(b mine.Blocker) spanStyle {
 	switch b {
 	case mine.BlockerConflicts, mine.BlockerCIFailing:
 		return redStyle

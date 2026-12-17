@@ -73,7 +73,11 @@ func startLine(job engine.Job) string {
 	if job.First != nil {
 		via = " with " + job.Orchestrator.Backend
 	}
-	return fmt.Sprintf("start   #%d%s (%s%s)", job.PR, who, verb, via)
+	named := ""
+	if job.Review != "" {
+		named = ", " + words.RepoReview(job.Review)
+	}
+	return fmt.Sprintf("start   #%d%s (%s%s%s)", job.PR, who, verb, via, named)
 }
 
 // resultLines is the line for a finished review, and under a review that

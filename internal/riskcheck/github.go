@@ -6,11 +6,9 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-)
 
-// maxFiles is the most files GitHub lists for one PR. A PR at the limit may
-// change more, and a script that never saw them cannot rate them.
-const maxFiles = 3000
+	"github.com/venabots/autoreview/internal/trustedref"
+)
 
 var (
 	// namesLine is any line that starts to name a script, and scriptLine
@@ -25,9 +23,9 @@ var (
 // false when the commit has no REVIEW.md or the file names no script. A
 // line that tries to name one and does not is an error, not "no script":
 // read as none, a typo would drop the check without a word.
-func (c Checker) scriptPath(ctx context.Context, at trusted) (string, bool, error) {
-	raw, err := c.fetch(ctx, "REVIEW.md", at.commit)
-	if notFound(err) {
+func (c Checker) scriptPath(ctx context.Context, at trustedref.Ref) (string, bool, error) {
+	raw, err := c.reader().Fetch(ctx, "REVIEW.md", at.Commit)
+	if trustedref.NotFound(err) {
 		return "", false, nil
 	}
 	if err != nil {
@@ -57,44 +55,4 @@ func dotSegment(path string) bool {
 		}
 	}
 	return false
-}
-
-// fetch reads one file of the repository as the ref has it. The ref goes as
-// a field, so a branch name that holds '#' or '&' cannot cut the query.
-func (c Checker) fetch(ctx context.Context, path, ref string) ([]byte, error) {
-	return c.GH(ctx, "api", "--method", "GET", "-H", "Accept: application/vnd.github.raw",
-		fmt.Sprintf("repos/%s/%s/contents/%s", c.Repo.Owner, c.Repo.Name, path), "-f", "ref="+ref)
-}
-
-// notFound says gh failed because the file is not there.
-func notFound(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "(HTTP 404)")
-}
-
-// changed is every path the PR changes, with the old path of a rename too:
-// a file moved out of a path the script guards changes that path.
-func (c Checker) changed(ctx context.Context, pr int) ([]string, error) {
-	out, err := c.GH(ctx, "api", "--paginate",
-		fmt.Sprintf("repos/%s/%s/pulls/%d/files?per_page=100", c.Repo.Owner, c.Repo.Name, pr),
-		"--jq", `.[] | [.filename, .previous_filename // ""] | @tsv`)
-	if err != nil {
-		return nil, fmt.Errorf("listing the PR's files: %w", err)
-	}
-	var paths []string
-	files := 0
-	for _, row := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
-		if row == "" {
-			continue
-		}
-		files++
-		name, previous, _ := strings.Cut(row, "\t")
-		paths = append(paths, name)
-		if previous != "" {
-			paths = append(paths, previous)
-		}
-	}
-	if files >= maxFiles {
-		return nil, fmt.Errorf("the PR changes %d files or more, and GitHub lists no more", maxFiles)
-	}
-	return paths, nil
 }

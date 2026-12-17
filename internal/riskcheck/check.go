@@ -35,6 +35,7 @@ import (
 	"github.com/venabots/autoreview/internal/repo"
 	"github.com/venabots/autoreview/internal/review"
 	"github.com/venabots/autoreview/internal/sanitize"
+	"github.com/venabots/autoreview/internal/trustedref"
 )
 
 // Timeout is how long a script may run. The look waits for every check, so
@@ -80,7 +81,8 @@ func (c Checker) Check(ctx context.Context, pr prs.PR) review.RiskCheck {
 	if pr.Base == "" || pr.Head == "" {
 		return failed("", "GitHub gave no base branch or head for the PR")
 	}
-	at, err := c.trusted(ctx)
+	r := c.reader()
+	at, err := r.Ref(ctx)
 	if err != nil {
 		return failed("", err.Error())
 	}
@@ -91,19 +93,23 @@ func (c Checker) Check(ctx context.Context, pr prs.PR) review.RiskCheck {
 	case !named:
 		return review.RiskCheck{NoScript: true}
 	}
-	body, err := c.fetch(ctx, path, at.commit)
+	body, err := r.Fetch(ctx, path, at.Commit)
 	if err != nil {
 		return failed(path, fmt.Sprintf("reading %s from %s: %v", path, at, err))
 	}
-	paths, err := c.changed(ctx, pr.Number)
+	paths, err := r.Changed(ctx, pr.Number)
 	if err != nil {
 		return failed(path, err.Error())
 	}
-	out, err := c.run(ctx, pr, at.commit, body, paths)
+	out, err := c.run(ctx, pr, at.Commit, body, paths)
 	if err != nil {
 		return failed(path, fmt.Sprintf("%s failed: %v", path, err))
 	}
 	return rated(path, out)
+}
+
+func (c Checker) reader() trustedref.Reader {
+	return trustedref.Reader{GH: c.GH, Repo: c.Repo}
 }
 
 // run writes the default branch's copy of the script into a directory of

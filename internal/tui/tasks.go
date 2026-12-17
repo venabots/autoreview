@@ -19,16 +19,10 @@ const notMine = "a, A and d work on Maintain. Press tab to switch."
 
 // selectedMine is the row under the cursor on the Maintain tab.
 func (m Model) selectedMine() (mineRow, bool) {
-	pr, ok := m.selected()
-	if !ok || m.tab != tabMine {
+	if m.tab != tabMine || len(m.mine) == 0 {
 		return mineRow{}, false
 	}
-	for _, row := range mineRowsOf(m.snap) {
-		if row.pr.Number == pr {
-			return row, true
-		}
-	}
-	return mineRow{}, false
+	return m.mine[indexOf(m.numbers[tabMine], m.cursors[tabMine].pr)], true
 }
 
 // minePicked is the selected one of your PRs, or the view after it said

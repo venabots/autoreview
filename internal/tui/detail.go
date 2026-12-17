@@ -37,7 +37,7 @@ func field(name string, value word) line {
 	}
 }
 
-func note(s string, style lipgloss.Style) line {
+func note(s string, style spanStyle) line {
 	return line{styled(s, style)}
 }
 
@@ -104,6 +104,9 @@ func nowLines(row reviewRow, f facts) []line {
 		if first := row.job.First; first != nil {
 			by += " after " + first.Orchestrator.Label() + " failed"
 		}
+		if named := words.RepoReview(row.job.Review); named != "" {
+			by += " · " + named
+		}
 		return []line{note(report.Progress(*row.job, f.now)+" · "+by, spinnerStyle), note("x x stops it", dimStyle)}
 	case row.job != nil && row.job.State == engine.JobQueued && row.job.First != nil:
 		return []line{note(fmt.Sprintf("queued · %s failed; waiting for a slot to retry with %s",
@@ -124,6 +127,9 @@ func nowLines(row reviewRow, f facts) []line {
 // lastReview is what the newest finished review of the PR found.
 func lastReview(job engine.Job, f facts) []line {
 	lines := []line{{styled("LAST REVIEW", headingStyle)}, field("result", resultWord(job))}
+	if named := words.RepoReview(job.Review); named != "" {
+		lines = append(lines, field("uses", word{"the " + named, plainStyle}))
+	}
 	if job.Error != "" {
 		lines = append(lines, field("error", word{sanitize.Line(job.Error), redStyle}))
 	}
@@ -259,7 +265,7 @@ func rebaseReason(row queue.Row) string {
 	return "waits for Dependabot to rebase it: " + why + ". Its next push is reviewed as usual"
 }
 
-func waitStyle(w queue.Wait) lipgloss.Style {
+func waitStyle(w queue.Wait) spanStyle {
 	switch w {
 	case queue.WaitChecks, queue.WaitStacked, queue.WaitRebase:
 		return yellowStyle
