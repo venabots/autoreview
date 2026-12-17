@@ -14,17 +14,17 @@ import (
 	"github.com/venabots/autoreview/internal/worktree"
 )
 
-// withTasks lets a run under the view work on your own PRs. Each task runs
-// in a worktree under the run directory, so a task never touches the
-// checkout you work in, and its result is read back from GitHub.
 func withTasks(d engine.Deps, cfg cli.Config, rc repo.Context, run rundir.Run) engine.Deps {
 	request := func(r task.Request) worktree.Request {
 		return worktree.Request{
-			Root: rc.Root, Path: run.Worktree(r.PR), PR: r.PR, Branch: r.Branch, CrossRepo: r.CrossRepo, Keep: r.KeepWorktree,
+			Root: rc.Root, Path: run.Worktree(r.PR), PR: r.PR, Branch: r.Branch,
+			CrossRepo: r.CrossRepo, Keep: r.KeepWorktree,
 		}
 	}
 	d.Prepare = func(ctx context.Context, r task.Request) (worktree.Prepared, error) {
-		return worktree.Prepare(ctx, worktree.Exec, request(r))
+		tree := request(r)
+		tree.ExpectedHead = r.ExpectedHead
+		return worktree.Prepare(ctx, worktree.Exec, tree)
 	}
 	d.Reopen = func(ctx context.Context, r task.Request) (worktree.Prepared, error) {
 		return worktree.Reopen(ctx, worktree.Exec, request(r))
@@ -32,6 +32,9 @@ func withTasks(d engine.Deps, cfg cli.Config, rc repo.Context, run rundir.Run) e
 	d.Finish = func(ctx context.Context, p worktree.Prepared) (string, error) {
 		kept, _, err := worktree.Finish(ctx, worktree.Exec, rc.Root, p)
 		return kept.Why, err
+	}
+	d.OriginHeads = func(ctx context.Context, branches []string) map[string]string {
+		return worktree.RemoteHeads(ctx, worktree.Exec, rc.Root, branches)
 	}
 	d.Pushed = func(ctx context.Context, pr int, before string) (string, bool) {
 		return task.Readback(ctx, gh.Exec, rc.Slug(), pr, before)

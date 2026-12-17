@@ -92,7 +92,7 @@ func (e *Engine) babysitLook(w workers, r run) run {
 	if !r.snap.Babysit.Any() || r.snap.Phase == Stopping || r.snap.Phase == Done {
 		return r
 	}
-	busy := func(pr int) bool { return liveTask(r.tasks, pr) >= 0 }
+	busy := r.currentJobs().busyForMaintenance(r.looked, r.deferAutofix)
 	before := r.snap.Babysit
 	rules := babysit.Rules{Cap: cmp.Or(e.cfg.AutofixCap, babysit.MaxStreak), OnApproved: e.cfg.AutofixApproved}
 	next, due := before.Look(r.looked, busy, rules)
@@ -126,4 +126,34 @@ func babysitFixing(d babysit.Due) string {
 func taskEnded(r run, pr int) run {
 	r.snap.Babysit = r.snap.Babysit.Finished(pr)
 	return r
+}
+
+// A review and a fix may have different PR numbers on the same branch.
+func (s Snapshot) MaintenanceBlocked(pr int, branch string) bool {
+	if s.reservedForResume(pr, branch) || s.AwaitingHead(branch) || s.checkingRebase(pr, branch) || s.repeatPending(pr, branch) {
+		return true
+	}
+	for _, j := range s.Jobs {
+		if !j.State.Settled() && (j.PR == pr || (branch != "" && j.Branch == branch)) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(s.Tasks, func(t Job) bool {
+		return !t.State.Settled() && (t.PR == pr || (branch != "" && t.Branch == branch))
+	})
+}
+
+// BusyForMaintenance keeps the bulk count in sync with the jobs that can start.
+func (s Snapshot) BusyForMaintenance(list []mine.PR) func(int) bool {
+	return s.busyForMaintenance(list, nil)
+}
+
+func (s Snapshot) busyForMaintenance(list []mine.PR, held map[string]bool) func(int) bool {
+	busy := map[int]bool{}
+	for _, p := range list {
+		if held[p.Branch] || s.MaintenanceBlocked(p.Number, p.Branch) {
+			busy[p.Number] = true
+		}
+	}
+	return func(pr int) bool { return busy[pr] }
 }

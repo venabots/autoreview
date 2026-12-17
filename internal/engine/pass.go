@@ -74,6 +74,7 @@ func ready(rows []queue.Row) []queue.Row {
 // startPass begins a pass over the given PRs. With none, a run that is not
 // held ends: there is nothing to wait for.
 func (e *Engine) startPass(w workers, r run, rows []queue.Row) run {
+	rows = withoutActiveTasks(r, rows)
 	if len(rows) == 0 {
 		return r
 	}
@@ -114,7 +115,12 @@ func (e *Engine) queued(row queue.Row, dir string, r run) job {
 	if note := narrowedNote(row.PR.Number, picked, held, before, verdicts); note != "" {
 		e.journal(Noted{Text: note})
 	}
+	branch := row.PR.Branch
+	if row.PR.CrossRepo {
+		branch = ""
+	}
 	return job{head: row.PR.Head, view: Job{
+		Branch:       branch,
 		PR:           row.PR.Number,
 		Title:        row.PR.Title,
 		Author:       row.PR.Author,
@@ -422,7 +428,7 @@ func (e *Engine) retried(w workers, r run, i int, out outcome) run {
 		Elapsed:      j.view.Elapsed,
 	}
 	j = job{head: j.head, view: Job{
-		PR: j.view.PR, Title: j.view.Title, Author: j.view.Author, State: JobQueued,
+		PR: j.view.PR, Title: j.view.Title, Author: j.view.Author, Branch: j.view.Branch, State: JobQueued,
 		Orchestrator: *e.cfg.Fallback, Verdicts: j.view.Verdicts, MaxRisk: j.view.MaxRisk,
 		Review: j.view.Review, ReviewFile: j.view.ReviewFile, PassDir: j.view.PassDir, First: first,
 	}}
@@ -477,11 +483,11 @@ func (e *Engine) endPassIfSettled(w workers, r run) run {
 		// authors to answer it.
 		r = e.lookIn(w, r, e.cfg.Watch)
 	}
-	if r.snap.Phase != Idle || len(r.requested) == 0 {
+	if r.snap.Phase != Idle || len(r.snap.requested) == 0 {
 		return r
 	}
-	asked := r.requested
-	r.requested = nil
+	asked := r.snap.requested
+	r.snap.requested = nil
 	return e.startPass(w, r, rowsFor(r.snap.Reviews, asked))
 }
 
@@ -540,7 +546,7 @@ func rowsFor(rows []queue.Row, prs []int) []queue.Row {
 // left.
 func (e *Engine) reviewNow(w workers, r run, pr int) run {
 	asked := rowsFor(r.snap.Reviews, []int{pr})
-	if len(asked) == 0 {
+	if len(asked) == 0 || blockedByTask(r, asked[0]) {
 		return r
 	}
 	switch r.snap.Phase {
@@ -554,8 +560,8 @@ func (e *Engine) reviewNow(w workers, r run, pr int) run {
 			e.journal(Noted{Text: fmt.Sprintf("PR #%d joins pass %d, ahead of the reviews that wait", pr, r.snap.Pass)})
 			return e.fill(w, r)
 		case r.jobs[i].view.State.Settled():
-			if !slices.Contains(r.requested, pr) {
-				r.requested = append(slices.Clone(r.requested), pr)
+			if !slices.Contains(r.snap.requested, pr) {
+				r.snap.requested = append(slices.Clone(r.snap.requested), pr)
 			}
 		case r.jobs[i].view.State == JobQueued:
 			r.jobs = movedFirst(r.jobs, i)

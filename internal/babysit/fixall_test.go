@@ -72,3 +72,15 @@ func TestAutofixLeavesTheWorkOnAnApprovedPRForAPerson(t *testing.T) {
 		})
 	}
 }
+
+func TestOnlyOneFixCanUseABranchInABatch(t *testing.T) {
+	first, second := pr(4), pr(5)
+	second.Branch = first.Branch
+	if due := ToFix([]mine.PR{first, second}, nil); len(due) != 1 || due[0].PR != 4 {
+		t.Errorf("bulk fixes %v", due)
+	}
+	s, due := look(State{all: true}, first, second)
+	wantDue(t, due, []int{4}, "first look")
+	_, due = look(s, second)
+	wantDue(t, due, []int{5}, "the next look")
+}

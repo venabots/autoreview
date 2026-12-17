@@ -30,6 +30,10 @@ jobs:
         run: go test ./cmd/...
       - name: Build
         run: go build -o autoreview ./cmd/autoreview
+      - name: Test and build the compact version
+        run: |
+          go test -tags compact ./internal/tui
+          go build -tags compact -o autoreview ./cmd/autoreview
 
   lint:
     runs-on: ubuntu-latest

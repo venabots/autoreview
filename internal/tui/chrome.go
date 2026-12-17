@@ -87,7 +87,7 @@ func tabLine(shown tab, review, mine string) line {
 
 func tabSpan(label string, shown bool) span {
 	if shown {
-		return styled(label, activeTab)
+		return styled(label, boldReversedStyle)
 	}
 	return styled(label, dimStyle)
 }
@@ -123,9 +123,9 @@ func reviewTally(s *engine.Snapshot, rows []reviewRow) tally {
 	return tally{looked: s.Looked, reading: "reading the PR list", summary: summary}
 }
 
-func mineTally(s *engine.Snapshot) tally {
+func mineTally(s *engine.Snapshot, rows []mineRow) tally {
 	parts := []string{}
-	if tasks := tallyTasks(mineRowsOf(s)); tasks != "" {
+	if tasks := tallyTasks(rows); tasks != "" {
 		parts = append(parts, tasks)
 	}
 	if n := autofixing(s); n > 0 {
@@ -173,10 +173,11 @@ func footerLine(left line, hints []hint, width int) line {
 // fittingHints keeps the leading hints that fit in room columns along with
 // the keys hint, which is kept whatever the room.
 func fittingHints(hints []hint, room int) []hint {
-	shown := []hint{}
+	room -= hintWidth(keysHint)
+	shown := make([]hint, 0, len(hints)+1)
 	for _, h := range hints {
-		candidate := append(append([]hint{}, shown...), h, keysHint)
-		if hintLine(candidate).width() > room {
+		room -= hintWidth(h) + 2
+		if room < 0 {
 			break
 		}
 		shown = append(shown, h)
@@ -184,8 +185,12 @@ func fittingHints(hints []hint, room int) []hint {
 	return append(shown, keysHint)
 }
 
+func hintWidth(h hint) int {
+	return ansi.StringWidth(h.keys) + 1 + ansi.StringWidth(h.what)
+}
+
 func hintLine(hints []hint) line {
-	out := line{}
+	out := make(line, 0, 3*len(hints))
 	for i, h := range hints {
 		if i > 0 {
 			out = append(out, text("  "))

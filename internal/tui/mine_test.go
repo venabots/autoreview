@@ -21,7 +21,6 @@ var mineKeys = map[string]tea.KeyPressMsg{
 	"u": {Code: 'u', Text: "u"},
 	"b": {Code: 'b', Text: "b"},
 	"B": {Code: 'b', Text: "B", Mod: tea.ModShift},
-	"F": {Code: 'f', Text: "F", Mod: tea.ModShift},
 }
 
 func pressMine(t *testing.T, m Model, names ...string) Model {
@@ -91,13 +90,13 @@ func TestATaskKeyIsRefusedInTheViewBeforeAnythingIsSent(t *testing.T) {
 }
 
 func TestTheMyPRsKeysSayWhereTheyWorkOnTheReviewTab(t *testing.T) {
-	for _, key := range []string{"F", "a", "A"} {
+	for _, key := range []string{"a", "A"} {
 		m, hs := newModel(t, 150, 30)
 		m = pressMine(t, m, key)
 		if len(commands(hs)) != 0 {
 			t.Errorf("%s on the Review tab sent %+v", key, commands(hs))
 		}
-		wantOnScreen(t, m, "F, a, A and d work on the Maintain tab: tab shows them")
+		wantOnScreen(t, m, "a, A and d work on Maintain. Press tab to switch.")
 	}
 }
 
@@ -234,7 +233,7 @@ func TestTheMyPRsFooterNamesItsOwnKeys(t *testing.T) {
 }
 
 func TestTheMyPRsKeyNamesMatchWhatBubbleTeaSends(t *testing.T) {
-	want := map[string]intent{"a": intentAutofix, "A": intentAutofixAll, "F": intentFixAll, "c": intentNone, "u": intentNone, "b": intentNone, "B": intentNone}
+	want := map[string]intent{"a": intentAutofix, "A": intentAutofixAll, "c": intentNone, "u": intentNone, "b": intentNone, "B": intentNone}
 	for name, key := range mineKeys {
 		if got := intentFor(key); got != want[name] {
 			t.Errorf("%s (which Bubble Tea names %q) asks for %d, want %d", name, key.String(), got, want[name])

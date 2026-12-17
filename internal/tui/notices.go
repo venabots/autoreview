@@ -16,9 +16,8 @@ import (
 // It compares the snapshot on screen with the next one, so the same news
 // is said once.
 func (m Model) noticing(next *engine.Snapshot) Model {
-	for _, pr := range next.Mine {
-		why := next.NotStarted[pr.Number]
-		if why != "" && why != m.snap.NotStarted[pr.Number] {
+	for pr, why := range next.NotStarted {
+		if why != "" && why != m.snap.NotStarted[pr] {
 			return m.flashed(sanitize.Line(why))
 		}
 	}
@@ -31,8 +30,13 @@ func (m Model) noticing(next *engine.Snapshot) Model {
 }
 
 // settledBefore says the task had already ended in the snapshot on screen.
-// Tasks keep their place in the list, so the same place holds the same
-// task.
+// Removing an earlier task can move a result to a lower index.
 func settledBefore(tasks []engine.Job, i int, t engine.Job) bool {
-	return i < len(tasks) && tasks[i].PR == t.PR && tasks[i].State.Settled()
+	for ; i < len(tasks); i++ {
+		old := tasks[i]
+		if old.PR == t.PR && old.PassDir == t.PassDir && old.StartedAt.Equal(t.StartedAt) {
+			return old.State.Settled()
+		}
+	}
+	return false
 }

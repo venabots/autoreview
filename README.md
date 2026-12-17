@@ -76,7 +76,8 @@ upgrade those too (see [Review skills](#review-skills)).
   Move the command to `$AUTOREVIEW_CMD`, or unset the variable.
 - In the view, `w` no longer stops the autofix of your own PRs. `a` and `A` do
   that. Babysitting is now called autofix, on `a` and `A` in place of `b` and
-  `B`. `F` fixes all your PRs once. `c` and `u` are gone: `f` does both.
+  `B`. `F` fixes the first eligible PR on each branch.
+  `f` replaces both `c` and `u`.
 - The ledger and the review sessions carry over. `autoreview stats` reads the
   same file, and `--continue` finds the sessions 0.24 made.
 
@@ -97,10 +98,18 @@ for each head, and reviews the PR Dependabot pushes next.
 | Key   | What it does                                            |
 | ----- | ------------------------------------------------------- |
 | `R`   | Review the selected PR now, whatever holds it           |
-| `x x` | Stop the selected review. The first `x` asks            |
+| `x x` | Stop the selected review or fix. The first `x` asks     |
+| `f`   | Fix another author's PR once after confirmation         |
 | `r`   | Reopen a finished review in a new terminal tab          |
-| `f`   | Type what the reviewers look at in this run (the focus) |
+| `F`   | Type what the reviewers look at in this run (the focus) |
 | `w`   | Stop or start watching for new work                     |
+
+On Review, press `f` to check the author and branch. Press `f` again
+to run `babysit-pr` once. It can push changes and answer review comments.
+Press `esc` to cancel. After confirmation, `x x` stops a waiting or running fix.
+The PR stays on Review with its original author.
+This action leaves autofix unchanged. It requires a branch in this repo,
+a finished or idle review, and a run that allows posting.
 
 **Maintain** lists your own open PRs and what blocks each one: conflicts, failing
 CI, requested changes, open threads. An approved PR reads `approved`, with the
@@ -110,13 +119,17 @@ yours, so you can fix the bumps that break the build: Dependabot never does.
 | Key   | What it does                                                     |
 | ----- | ---------------------------------------------------------------- |
 | `f`   | Fix the selected PR once: conflicts, comments and CI             |
-| `F`   | Fix each PR on the tab that needs it, once                       |
+| `F`   | Fix each PR that needs work, one PR per branch                   |
 | `a`   | Autofix the PR: fix it again each time it changes and needs it   |
 | `A`   | Autofix all your PRs, and any you open later. On at the start    |
 | `r`   | Reopen the last task in its worktree, if it was kept or is yours |
 | `x x` | Stop the running task. The first `x` asks                        |
 | `d`   | Show Dependabot's PRs too, or hide them. Off at the start. `A`   |
 |       | leaves their autofix off: `a` turns it on for one                |
+
+If several PRs share a branch, `F` fixes the first eligible PR on that branch.
+After the fix ends, check the other PRs for unresolved comments.
+Use `f` to fix a specific PR.
 
 On both tabs, `/` finds a PR: type its number, or words from its title, branch
 or author, and the selection moves as you type. Typing a number starts it too,
@@ -145,8 +158,8 @@ first.
 
 `f` runs once. It merges the base in, answers the review comments and fixes
 failing CI, in that order, and skips each step that has nothing to do. `F` does
-the same for each of your PRs that needs it. `a` and `A` are the loop: at each
-look, an autofixed PR that needs work and has changed gets the same fix as `f`.
+the same for the first eligible PR on each branch. With `a` and `A`, autofix
+checks each PR again and runs `f` when the PR changes and needs work.
 
 Autofix is on for all your PRs when the view opens, as watching is. Press `A` to
 turn it off, or `a` to turn it off for one PR. `--once` opens the view with
@@ -594,6 +607,14 @@ cd autoreview && go build -o autoreview ./cmd/autoreview
 
 The binary is self-contained: the review skills and the panel prompts are built
 in.
+
+For a smaller binary, build with the `compact` tag. The review pane shows
+the Markdown source with line wrapping. This build omits the Markdown
+renderer and syntax highlighting. The reviews posted to GitHub stay the same.
+
+```sh
+go build -tags compact -ldflags="-s -w" -o autoreview ./cmd/autoreview
+```
 
 ## Develop
 

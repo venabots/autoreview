@@ -41,7 +41,7 @@ func TestDOnTheReviewTabSaysWhereItWorks(t *testing.T) {
 	if len(commands(hs)) != 0 {
 		t.Errorf("d on Review sent %+v, want nothing", commands(hs))
 	}
-	wantOnScreen(t, m, "tab shows them")
+	wantOnScreen(t, m, "Press tab to switch.")
 }
 
 func TestTheMaintainTabSaysItShowsTheBotsPRs(t *testing.T) {

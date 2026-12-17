@@ -37,7 +37,7 @@ func field(name string, value word) line {
 	}
 }
 
-func note(s string, style lipgloss.Style) line {
+func note(s string, style spanStyle) line {
 	return line{styled(s, style)}
 }
 
@@ -62,7 +62,17 @@ func reviewDetail(row reviewRow, f facts, tail followed) []line {
 		note(byline(row), dimStyle),
 		{},
 	}
-	lines = append(lines, nowLines(row, f)...)
+	if row.failure != "" {
+		lines = append(lines, note(sanitize.Line(row.failure), redStyle))
+	}
+	if row.fix != nil {
+		lines = append(lines, taskLines(*row.fix, row.fixing(), f.now)...)
+	}
+	if canStopFix(row.fix) {
+		lines = append(lines, note("x x stops the fix", dimStyle))
+	} else if !row.fixing() && (row.job != nil || row.listed != nil) {
+		lines = append(lines, nowLines(row, f)...)
+	}
 	if row.running() && row.job.State == engine.JobRunning {
 		lines = append(lines, activityLines(*row.job, tail, f.now)...)
 	}
@@ -255,7 +265,7 @@ func rebaseReason(row queue.Row) string {
 	return "waits for Dependabot to rebase it: " + why + ". Its next push is reviewed as usual"
 }
 
-func waitStyle(w queue.Wait) lipgloss.Style {
+func waitStyle(w queue.Wait) spanStyle {
 	switch w {
 	case queue.WaitChecks, queue.WaitStacked, queue.WaitRebase:
 		return yellowStyle

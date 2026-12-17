@@ -15,20 +15,14 @@ import (
 )
 
 // notMine is what a key for your own PRs says on the Review tab.
-const notMine = "F, a, A and d work on the Maintain tab: tab shows them"
+const notMine = "a, A and d work on Maintain. Press tab to switch."
 
 // selectedMine is the row under the cursor on the Maintain tab.
 func (m Model) selectedMine() (mineRow, bool) {
-	pr, ok := m.selected()
-	if !ok || m.tab != tabMine {
+	if m.tab != tabMine || len(m.mine) == 0 {
 		return mineRow{}, false
 	}
-	for _, row := range mineRowsOf(m.snap) {
-		if row.pr.Number == pr {
-			return row, true
-		}
-	}
-	return mineRow{}, false
+	return m.mine[indexOf(m.numbers[tabMine], m.cursors[tabMine].pr)], true
 }
 
 // minePicked is the selected one of your PRs, or the view after it said
@@ -59,6 +53,10 @@ func (m Model) taskPressed(k task.Kind) Model {
 		return m.flashed(babysit.ForkError{PR: pr}.Error())
 	case row.live():
 		return m.flashed(fmt.Sprintf("PR #%d has a task running already", pr))
+	case m.snap.AwaitingHead(row.pr.Branch):
+		return m.flashed("refresh the PR list first")
+	case m.snap.MaintenanceBlocked(pr, row.pr.Branch):
+		return m.flashed("wait for the review or fix on this branch to end")
 	}
 	m.eng.Do(engine.RunTask{Request: task.Request{PR: pr, Kind: k, Title: row.pr.Title, Branch: row.pr.Branch, CrossRepo: row.pr.CrossRepo}})
 	return m.flashed(fmt.Sprintf("%s PR #%d", k.Doing(), pr))
@@ -74,7 +72,7 @@ func (m Model) fixAllPressed() Model {
 	if why := m.snap.Refusals[task.Fix]; why != "" {
 		return m.flashed("not fixing your PRs: " + why)
 	}
-	n := len(babysit.ToFix(m.snap.Mine, m.taskLive))
+	n := len(babysit.ToFix(m.snap.Mine, m.snap.BusyForMaintenance(m.snap.Mine)))
 	if n == 0 {
 		return m.flashed("none of your PRs needs a fix now")
 	}

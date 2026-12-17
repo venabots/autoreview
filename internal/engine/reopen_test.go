@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"testing/synctest"
+
+	"github.com/venabots/autoreview/internal/prs"
 )
 
 // endedTask runs a fix on PR #4 to its end. Its worktree is then given
@@ -184,6 +186,57 @@ func TestATaskAfterAReopenKeepsTheWorktreeMadeAgain(t *testing.T) {
 		}
 		b.reviewer.finish(t, 4, 0, "done")
 		synctest.Wait()
+		b.eng.Do(Quit{})
+		<-b.results
+	})
+}
+
+func TestAReopenedWorktreeCannotBeBorrowedByAnotherPR(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hold := make(chan struct{})
+		f, g := &trees{reopenHold: hold}, newGithub(9)
+		target := teammate(g, 9)
+		target.Branch = "me/work"
+		g.set(9, func(p *prs.PR) { p.Branch = target.Branch })
+		b := newBench(t, held(setup{list: g.list, deps: f.deps}))
+		b.eng.Do(fixOf(4))
+		synctest.Wait()
+		b.reviewer.finish(t, 4, 0, "done")
+		synctest.Wait()
+		g.set(9, func(p *prs.PR) { p.Head = "sha2" })
+		b.eng.Do(LookNow{})
+		synctest.Wait()
+		if _, why := b.eng.Snapshot().TakeoverTarget(9); why != "" {
+			t.Fatal(why)
+		}
+		b.eng.Do(ReopenTask{PR: 4})
+		synctest.Wait()
+		check := func() {
+			snap := b.eng.Snapshot()
+			if _, why := snap.TakeoverTarget(9); why == "" || !snap.MaintenanceBlocked(5, target.Branch) {
+				t.Error("a second PR could borrow the worktree")
+			}
+		}
+		check()
+		close(hold)
+		synctest.Wait()
+		check()
+		b.eng.Do(Quit{})
+		<-b.results
+	})
+}
+
+func TestAReopenWaitsForAFixOnTheSameBranch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &trees{}
+		b := endedTask(t, f)
+		b.eng.Do(fixOf(5))
+		synctest.Wait()
+		b.eng.Do(ReopenTask{PR: 4})
+		synctest.Wait()
+		if f.reopens() != 0 {
+			t.Error("reopened during a fix")
+		}
 		b.eng.Do(Quit{})
 		<-b.results
 	})

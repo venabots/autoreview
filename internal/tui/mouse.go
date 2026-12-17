@@ -30,8 +30,10 @@ func (m Model) wheeled(msg tea.MouseWheelMsg) Model {
 		return m.moved(delta)
 	case m.lay.detail.contains(msg.X, msg.Y) && delta > 0:
 		m.pane.ScrollDown(wheelLines)
+		return m.drawnPane()
 	case m.lay.detail.contains(msg.X, msg.Y):
 		m.pane.ScrollUp(wheelLines)
+		return m.drawnPane()
 	}
 	return m
 }
@@ -53,7 +55,7 @@ func (m Model) clicked(msg tea.MouseClickMsg) Model {
 	case !m.lay.list.contains(msg.X, msg.Y):
 		return m
 	}
-	rows := m.rows(m.tab)
+	rows := m.numbers[m.tab]
 	index, ok := rowAt(msg.Y-m.lay.list.y, m.cursors[m.tab].offset, len(rows))
 	if !ok {
 		return m
@@ -81,8 +83,10 @@ func (m Model) dragged(msg tea.MouseMotionMsg) Model {
 	switch d := m.lay.detail; {
 	case msg.Y < d.y:
 		m.pane.ScrollUp(1)
+		m = m.drawnPane()
 	case msg.Y >= d.y+d.h:
 		m.pane.ScrollDown(1)
+		m = m.drawnPane()
 	}
 	m.sel.head = m.spotAt(msg.X, msg.Y)
 	return m

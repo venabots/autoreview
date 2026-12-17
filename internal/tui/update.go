@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
@@ -82,7 +83,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // given back.
 func (m Model) took(snap *engine.Snapshot) (tea.Model, tea.Cmd) {
 	m = m.noticing(snap)
-	m.snap = snap
+	m = m.withSnapshot(snap)
 	m = m.synced().modalChecked()
 	if snap.Phase == engine.Done {
 		return m, tea.Quit
@@ -106,7 +107,7 @@ func (m Model) spun(msg spinner.TickMsg) (tea.Model, tea.Cmd) {
 	}
 	var cmd tea.Cmd
 	m.spin, cmd = m.spin.Update(msg)
-	return m.synced(), cmd
+	return m, cmd
 }
 
 func (m Model) pressed(in intent) (tea.Model, tea.Cmd) {
@@ -118,11 +119,13 @@ func (m Model) pressed(in intent) (tea.Model, tea.Cmd) {
 	case intentTop:
 		return m.movedTo(0), nil
 	case intentBottom:
-		return m.movedTo(len(m.rows(m.tab)) - 1), nil
+		return m.movedTo(len(m.numbers[m.tab]) - 1), nil
 	case intentPageDown:
 		m.pane.HalfPageDown()
+		return m.drawnPane(), nil
 	case intentPageUp:
 		m.pane.HalfPageUp()
+		return m.drawnPane(), nil
 	case intentSwitchTab:
 		m.tab = 1 - m.tab
 		return m.synced(), nil
@@ -157,17 +160,20 @@ func (m Model) pressed(in intent) (tea.Model, tea.Cmd) {
 			return m.stopTaskPressed(), nil
 		}
 		return m.stopPressed(), nil
-	case intentFocus:
+	case intentFix:
 		if m.tab == tabMine {
 			return m.taskPressed(task.Fix), nil
+		}
+		return m.takeOverPressed(), nil
+	case intentFocusOrFixAll:
+		if m.tab == tabMine {
+			return m.fixAllPressed(), nil
 		}
 		return m.focusOpened()
 	case intentAutofix:
 		return m.autofixPressed(), nil
 	case intentAutofixAll:
 		return m.autofixAllPressed(), nil
-	case intentFixAll:
-		return m.fixAllPressed(), nil
 	case intentBots:
 		return m.botsPressed(), nil
 	case intentWatch:
@@ -194,13 +200,13 @@ func (m Model) showing(s side) Model {
 }
 
 func (m Model) moved(delta int) Model {
-	rows := m.rows(m.tab)
+	rows := m.numbers[m.tab]
 	m.cursors[m.tab] = moved(m.cursors[m.tab], rows, delta, m.lay.list.h)
 	return m.synced()
 }
 
 func (m Model) movedTo(index int) Model {
-	rows := m.rows(m.tab)
+	rows := m.numbers[m.tab]
 	m.cursors[m.tab] = placed(m.cursors[m.tab], rows, index, m.lay.list.h)
 	return m.synced()
 }
@@ -272,8 +278,14 @@ func (m Model) reviewNow() Model {
 	switch {
 	case !ok:
 		return m.flashed("there is no PR to review")
+	case m.taskLive(row.pr):
+		return m.flashed("wait for the fix to end")
 	case row.listed == nil:
 		return m.flashed(fmt.Sprintf("PR #%d is no longer on the list", row.pr))
+	case !row.listed.PR.CrossRepo && m.snap.FixingBranch(row.listed.PR.Branch):
+		return m.flashed("wait for the fix to end")
+	case !row.listed.PR.CrossRepo && m.snap.FixPending(row.listed.PR.Branch):
+		return m.flashed("refresh the PR list first")
 	case row.job != nil && !row.job.State.Settled():
 		return m.flashed(fmt.Sprintf("PR #%d is being reviewed already", row.pr))
 	}
@@ -287,6 +299,8 @@ func (m Model) stopPressed() Model {
 	switch {
 	case !ok:
 		return m.flashed("there is no review to stop here")
+	case canStopFix(row.fix):
+		return m.asking(modal{kind: modalStop, pr: row.pr, what: "task"})
 	case row.job == nil || row.job.State != engine.JobRunning:
 		return m.flashed(fmt.Sprintf("PR #%d has no review running", row.pr))
 	}
@@ -322,14 +336,18 @@ func (m Model) quit() (tea.Model, tea.Cmd) {
 // is selected.
 func (m Model) synced() Model {
 	for _, t := range []tab{tabReview, tabMine} {
-		rows := m.rows(t)
+		rows := m.numbers[t]
 		m.cursors[t] = placed(m.cursors[t], rows, indexOf(rows, m.cursors[t].pr), m.lay.list.h)
+	}
+	if m.side == sideLog {
+		log := m.log.loaded(logPath(m.snap))
+		if m.paneKey == "log" && log == m.log && m.pane.Width() == m.lay.detail.w && m.pane.Height() == m.lay.detail.h {
+			return m
+		}
+		m.log = log
 	}
 	m.pane.SetWidth(m.lay.detail.w)
 	m.pane.SetHeight(m.lay.detail.h)
-	if m.side == sideLog {
-		m.log = m.log.loaded(logPath(m.snap))
-	}
 	if row, ok := m.selectedReview(); ok && m.side == sideDetail {
 		if job, done := row.finished(); done && job.State == engine.JobDone {
 			m.text = m.text.loaded(reviewPath(job), m.lay.detail.w, m.dark)
@@ -351,6 +369,13 @@ func (m Model) synced() Model {
 		m.sel = selection{}
 	}
 	m.paneKey = key
+	return m.drawnPane()
+}
+
+// Spinner frames reuse the visible lines until the pane changes or scrolls.
+// Selection is drawn over them separately so a drag leaves no marks.
+func (m Model) drawnPane() Model {
+	m.paneLines = exactly(strings.Split(m.pane.View(), "\n"), m.lay.detail.h)
 	return m
 }
 

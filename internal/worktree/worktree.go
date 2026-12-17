@@ -1,6 +1,5 @@
-// Package worktree makes a worktree for a task on one of your PRs: the PR's
-// branch, checked out somewhere of its own, so the task can edit, commit and
-// push without touching the checkout you are working in.
+// Package worktree prepares a checkout for a PR task. It avoids mixing
+// uncommitted changes with the commits the task pushes.
 //
 // The local branch has the PR's own name and tracks it on origin, so the
 // plain `git push` the skills run pushes to the PR. When you have that
@@ -41,6 +40,8 @@ type Request struct {
 	PR   int
 	// Branch is the PR's head branch.
 	Branch string
+	// Check the fetched commit before moving a local branch.
+	ExpectedHead string
 	// CrossRepo is true for a PR from a fork, whose branch is not on origin.
 	CrossRepo bool
 	// Keep says the worktree at Path was made again for a person to resume

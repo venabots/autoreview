@@ -44,8 +44,8 @@ type Snapshot struct {
 	Watch time.Duration
 	// Looking is true while the run reads the PR lists from GitHub.
 	Looking bool
-	// NextLookAt is when the next look starts. It is zero while the run is
-	// looking, and in a run that looks once.
+	// NextLookAt keeps the scheduled time through an extra look after a fix.
+	// It is zero during a scheduled look or when no look is due.
 	NextLookAt time.Time
 
 	// Looked is false until a review list has arrived. Until then an empty
@@ -72,7 +72,7 @@ type Snapshot struct {
 	Jobs []Job
 	// Earlier is the newest review of each PR from the passes before it.
 	Earlier []Job
-	// Tasks is every task of the run on your own PRs, oldest first.
+	// Tasks is every task of the run, oldest first.
 	Tasks []Job
 	// Babysit is which of your PRs are babysat, and what each has had.
 	Babysit babysit.State
@@ -86,9 +86,15 @@ type Snapshot struct {
 	// AutofixApproved is what autofix still fixes on an approved PR, so
 	// the view says the same as the run does.
 	AutofixApproved babysit.OnApproved
-	// NotStarted says, by PR, why the last task asked for on it never ran:
-	// its worktree could not be made. The entry goes when a task starts on
-	// the PR. Without it, only the run log would say why a key did nothing.
+	// Do not reuse a risk check while GitHub still shows a pre-fix commit.
+	staleBranches map[string]bool
+	// Reserve a requested repeat review until the next pass starts.
+	requested []int
+	// asks is what the run found when it asked about rebasing each
+	// Dependabot PR, for the head it asked about.
+	asks map[int]queue.Ask
+
+	// NotStarted tells the view why a task never ran, including refused fixes.
 	NotStarted map[int]string
 	// Focus is what the reviewers are told to look at, or empty.
 	Focus string
