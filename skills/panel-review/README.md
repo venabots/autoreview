@@ -38,8 +38,8 @@ panelists from your phrasing:
 - "panel review the auth changes, focus on session handling"
 - "panel review with just codex and claude"
 - "panel review with claude on opus-4.8 and two opencode reviewers, one on
-  qwen-3.7 and one on glm-5.2" — pick reviewers _and_ their models, including
-  running the same backend more than once
+  qwen-3.7 and one on qwen3.6-plus" — pick reviewers _and_ their models,
+  including running the same backend more than once
 
 ## Choosing reviewers and models
 
@@ -63,7 +63,7 @@ opencode reviewers on different `opencode-go` models:
 panel-review.sh \
   --panelist claude:claude-opus-4-8 \
   --panelist codex:gpt-5.5 \
-  --panelist opencode:opencode-go/glm-5.2 \
+  --panelist opencode:opencode-go/qwen3.6-plus \
   --panelist opencode:opencode-go/qwen3.7-max
 ```
 
@@ -71,17 +71,17 @@ Equivalently, set it from the environment (used when no `--panelist` flag is
 passed; space- or comma-separated):
 
 ```bash
-PANEL_REVIEW_PANELISTS="claude:claude-opus-4-8 codex:gpt-5.5 opencode:opencode-go/glm-5.2 opencode:opencode-go/qwen3.7-max" \
+PANEL_REVIEW_PANELISTS="claude:claude-opus-4-8 codex:gpt-5.5 opencode:opencode-go/qwen3.6-plus opencode:opencode-go/qwen3.7-max" \
   panel-review.sh
 ```
 
 That panel produces four reviewers with these ids and headers:
 
 ```
-- Panelists: claude-claude-opus-4-8 codex-gpt-5.5 opencode-opencode-go-glm-5.2 opencode-opencode-go-qwen3.7-max
+- Panelists: claude-claude-opus-4-8 codex-gpt-5.5 opencode-opencode-go-qwen3.6-plus opencode-opencode-go-qwen3.7-max
 ## claude-claude-opus-4-8 / claude-opus-4-8 (exit 0)
 ## codex-gpt-5.5 / gpt-5.5 (exit 0)
-## opencode-opencode-go-glm-5.2 / opencode-go/glm-5.2 (exit 0)
+## opencode-opencode-go-qwen3.6-plus / opencode-go/qwen3.6-plus (exit 0)
 ## opencode-opencode-go-qwen3.7-max / opencode-go/qwen3.7-max (exit 0)
 ```
 
@@ -94,16 +94,16 @@ The `:model` part must match what each CLI accepts — don't guess:
   to pin a specific version. `claude --help` documents `--model`.
 - **codex** — a model id such as `gpt-5.5`. Your default is in
   `~/.codex/config.toml` (`model = "..."`); `codex -m <id>` overrides it.
-- **opencode** — always `provider/model`, e.g. `opencode-go/glm-5.2`. List every
-  installed `provider/model` pair with `opencode models`. (The `/` is preserved
-  in the model passed to the CLI; it's only sanitized to `-` in the panelist
-  id.)
+- **opencode** — always `provider/model`, e.g. `opencode-go/qwen3.6-plus`.
+  List every installed `provider/model` pair with `opencode models`. (The `/` is
+  preserved in the model passed to the CLI; it's only sanitized to `-` in the
+  panelist id.)
 
 A bare backend (`--panelist claude`) uses that backend's `CLAUDE_MODEL` /
 `CODEX_MODEL` / `OPENCODE_MODEL` env default, or the CLI's own default if unset.
-Each reviewer gets a unique id (e.g. `opencode-opencode-go-glm-5.2`) so two
-reviewers on the same backend keep separate worktrees, output files, and report
-sections.
+Each reviewer gets a unique id (e.g. `opencode-opencode-go-qwen3.6-plus`) so
+two reviewers on the same backend keep separate worktrees, output files, and
+report sections.
 
 ## What it does
 

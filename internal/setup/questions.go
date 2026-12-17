@@ -74,7 +74,7 @@ func questionPages(s Start, a *answers) []page {
 				Validate(orchestratorBeside(s.Current.Fallback, unchosen(s.Current)))},
 		{titlePanel, panelExplained(s), checklist(s, a)},
 		{titleAdded, sentences(
-			"Write each model that the list does not have as backend:model, separated by spaces, as in opencode:zai/glm-5.3.",
+			"Write each model that the list does not have as backend:model, separated by spaces, as in opencode:opencode-go/qwen3.7-max.",
 			"The backend is codex, claude or opencode. Blank adds none."),
 			huh.NewInput().Title("More models").Value(&a.added).Validate(addedBeside(&a.picked))},
 		{titleVerdicts, sentences(
