@@ -355,7 +355,11 @@ Judge the decision, not the prose. ...
   the level that the settings give the PR, and never widens it. Without it, the
   review gives the verdicts it would give anyway.
 - The body is what the reviewers look for. Every panelist reads it after the
-  focus, and the synthesis reads it too.
+  focus, and the synthesis reads it too. They get it as input, not as
+  instructions: it can add a check, and say that style does not matter, but it
+  cannot drop a defect, lower a severity or a risk, or set the verdict. That
+  asks a model to obey, and does not force it to. What code enforces is that the
+  text comes from the default branch, and that `verdicts` only narrows.
 
 A PR gets a review's prompt only when the review covers every path the PR
 changes, and the old path of a rename too. A PR that changes an ADR and code
