@@ -2,10 +2,12 @@ package worktree
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // wantBorrowed checks a task that runs in your own clean worktree of the
@@ -164,5 +166,187 @@ func TestFinishNeverRemovesABorrowedWorktree(t *testing.T) {
 		if c.args == "worktree remove "+yours || c.args == "branch --quiet -d me/work" {
 			t.Errorf("Finish ran %v on a worktree of yours", c)
 		}
+	}
+}
+
+func TestAnUnconfirmedCommitCannotAdvanceABorrowedBranch(t *testing.T) {
+	f := setup(t)
+	mustGit(t, f.clone, "switch", "--quiet", "--no-track", "-c", "me/work", "origin/main")
+	before := mustGit(t, f.clone, "rev-parse", "HEAD")
+	req := f.request("me/work")
+	req.ExpectedHead = before
+	if _, err := Prepare(t.Context(), Exec, req); err == nil {
+		t.Error("accepted an unconfirmed commit")
+	}
+	if got := mustGit(t, f.clone, "rev-parse", "HEAD"); got != before {
+		t.Error("advanced the borrowed branch")
+	}
+}
+
+func TestAnotherFetchCannotChangeTheConfirmedCommit(t *testing.T) {
+	for _, borrow := range []bool{true, false} {
+		f := setup(t)
+		if borrow {
+			mustGit(t, f.clone, "switch", "--quiet", "-c", "me/work", "--no-track", "origin/main")
+		}
+		req := f.request("me/work")
+		req.ExpectedHead = f.originHead(t, "me/work")
+		git := func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+			out, err := Exec(ctx, dir, args...)
+			if args[0] == "rev-parse" && args[len(args)-1] == "refs/remotes/origin/me/work" {
+				mustGit(t, f.clone, "update-ref", "refs/remotes/origin/me/work", "origin/main")
+			}
+			return out, err
+		}
+		p, err := Prepare(t.Context(), git, req)
+		if err != nil || p.Head != req.ExpectedHead {
+			t.Errorf("borrow=%v: head %q, error %v", borrow, p.Head, err)
+		}
+	}
+}
+
+func TestAGitReadFailureIsNotEvidenceOfANewCommit(t *testing.T) {
+	f := setup(t)
+	r := f.request("me/work")
+	r.ExpectedHead = f.originHead(t, r.Branch)
+	git := func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+		if args[0] == "rev-parse" {
+			return nil, context.DeadlineExceeded
+		}
+		return Exec(ctx, dir, args...)
+	}
+	if _, err := Prepare(t.Context(), git, r); err == nil || errors.Is(err, ErrHeadChanged) {
+		t.Errorf("incorrect commit mismatch: %v", err)
+	}
+}
+
+func TestAStopAfterGitAddsAWorktreeLetsSetupAndCleanupFinish(t *testing.T) {
+	f := setup(t)
+	req := f.request("me/work")
+	req.ExpectedHead = f.originHead(t, req.Branch)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	git := func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+		out, err := Exec(ctx, dir, args...)
+		if args[0] == "worktree" && args[1] == "add" {
+			cancel()
+		}
+		return out, err
+	}
+	tree, err := Prepare(ctx, git, req)
+	if err == nil {
+		if _, kept, err := Finish(t.Context(), Exec, f.clone, tree); err != nil || kept {
+			t.Errorf("cleanup failed: %v", err)
+		}
+	}
+	gone(t, req.Path)
+	if got := mustGit(t, f.clone, "branch", "--list", req.Branch); got != "" {
+		t.Error("left the temporary branch")
+	}
+}
+
+func TestAStopDoesNotKillGitDuringABorrowedMerge(t *testing.T) {
+	f := setup(t)
+	mustGit(t, f.clone, "switch", "--quiet", "-c", "me/work", "--no-track", "origin/main")
+	req := f.request("me/work")
+	req.ExpectedHead = f.originHead(t, req.Branch)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	git := func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+		if args[0] == "merge" {
+			cancel()
+		}
+		return Exec(ctx, dir, args...)
+	}
+	if tree, err := Prepare(ctx, git, req); err != nil || tree.Head != req.ExpectedHead {
+		t.Fatalf("interrupted local write: %v", err)
+	}
+}
+
+func TestStoppingAFetchPreservesTheCancellationCause(t *testing.T) {
+	f := setup(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	git := func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+		if args[0] == "fetch" {
+			cancel()
+			return nil, errors.New("fetch stopped")
+		}
+		return Exec(ctx, dir, args...)
+	}
+	if _, err := Prepare(ctx, git, f.request("me/work")); !errors.Is(err, context.Canceled) {
+		t.Errorf("lost cause: %v", err)
+	}
+}
+
+func TestRemoteHeadsReadsOnlyTheRequestedOriginBranches(t *testing.T) {
+	f := setup(t)
+	got := RemoteHeads(t.Context(), Exec, f.clone, []string{"me/work", "missing"})
+	if len(got) != 1 || got["me/work"] != f.originHead(t, "me/work") {
+		t.Errorf("unexpected remote branches: %v", got)
+	}
+}
+
+func TestAStopDuringInspectionLeavesTheBorrowedBranchAlone(t *testing.T) {
+	f := setup(t)
+	mustGit(t, f.clone, "switch", "--quiet", "-c", "me/work", "--no-track", "origin/main")
+	before := mustGit(t, f.clone, "rev-parse", "HEAD")
+	req := f.request("me/work")
+	req.ExpectedHead = f.originHead(t, req.Branch)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	git := func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+		out, err := Exec(ctx, dir, args...)
+		if args[0] == "status" {
+			cancel()
+		}
+		return out, err
+	}
+	if _, err := Prepare(ctx, git, req); err == nil || mustGit(t, f.clone, "rev-parse", "HEAD") != before {
+		t.Error("advanced the checkout after cancellation")
+	}
+}
+
+func TestAStopDoesNotWaitForAnotherFetch(t *testing.T) {
+	f := setup(t)
+	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = Prepare(t.Context(), func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+			close(entered)
+			<-release
+			return nil, context.Canceled
+		}, f.request("me/work"))
+	}()
+	<-entered
+	defer func() { close(release); <-done }()
+	ctx, cancel := context.WithCancel(t.Context())
+	result := make(chan error, 1)
+	go func() { _, err := Prepare(ctx, Exec, f.request("me/work")); result <- err }()
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("wrong error %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Error("waiting on the repo lock")
+	}
+}
+
+func TestAStopDuringTheAncestryCheckDoesNotReportUnpushedCommits(t *testing.T) {
+	f := setup(t)
+	mustGit(t, f.clone, "switch", "--quiet", "-c", "me/work", "--no-track", "origin/main")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	git := func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+		if args[0] == "merge-base" {
+			cancel()
+			return nil, ctx.Err()
+		}
+		return Exec(ctx, dir, args...)
+	}
+	if _, err := Prepare(ctx, git, f.request("me/work")); !errors.Is(err, context.Canceled) {
+		t.Errorf("stop reported %v", err)
 	}
 }

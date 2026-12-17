@@ -176,7 +176,7 @@ func TestTheFooterDropsHintsThatDoNotFitButNeverTheKeysHint(t *testing.T) {
 	}
 	wide, _ := newModel(t, 175, 30)
 	narrow, _ := newModel(t, 80, 30)
-	wantOnScreen(t, wide, "q quit  R review now  o open  / find  tab to Maintain  ? keys")
+	wantOnScreen(t, wide, "q quit  R review now  f fix  o open  / find  tab to Maintain  ? keys")
 	wantNotOnScreen(t, narrow, "tab to Maintain")
 	wantOnScreen(t, narrow, "2 waiting · next look in 1m30s", "q quit", "? keys")
 

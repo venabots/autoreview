@@ -97,7 +97,7 @@ func TestTheFooterNamesOnlyTheKeysMostUsedOnEachTab(t *testing.T) {
 		m    Model
 		want string
 	}{
-		{"Review", review, "q quit  R review now  o open  / find  tab to Maintain  ? keys"},
+		{"Review", review, "q quit  R review now  f fix  o open  / find  tab to Maintain  ? keys"},
 		{"Maintain", mine, "q quit  f fix  a autofix  o open  / find  tab to Review  ? keys"},
 	}
 	for _, c := range cases {

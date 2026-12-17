@@ -23,12 +23,10 @@ const (
 	intentResume
 	intentReviewNow
 	intentStop
-	intentFocus
-	// intentAutofix, intentAutofixAll and intentFixAll
-	// act on your own PRs. f is the fix there, and the focus on Review.
+	intentFix
+	intentFocusOrFixAll
 	intentAutofix
 	intentAutofixAll
-	intentFixAll
 	// intentBots shows Dependabot's PRs on the Maintain tab, or hides them.
 	intentBots
 	intentWatch
@@ -74,10 +72,10 @@ var keyNames = map[string]intent{
 	"r":         intentResume,
 	"R":         intentReviewNow,
 	"x":         intentStop,
-	"f":         intentFocus,
+	"f":         intentFix,
 	"a":         intentAutofix,
 	"A":         intentAutofixAll,
-	"F":         intentFixAll,
+	"F":         intentFocusOrFixAll,
 	"d":         intentBots,
 	"w":         intentWatch,
 	"l":         intentLog,
@@ -118,17 +116,17 @@ var helpLines = []keyHelp{
 	{"^d/^u", "scroll the right pane (or space and the page keys)"},
 	{"tab", "switch between Review and Maintain (or ←/→, or click one)"},
 	{"R", "review the selected PR now, whatever holds it"},
-	{"f", "Maintain: fix the selected PR once: its conflicts, review comments and CI, as it needs"},
-	{"F", "Maintain: fix each PR on the tab that needs it, once; Dependabot's too while d shows them"},
+	{"f", "fix the selected PR once. On Review, press f again to confirm the branch."},
+	{"F", "Review: edit the review focus"},
+	{"F", "Maintain: fix each PR on the tab that needs it, one PR per branch"},
 	{"a", "Maintain: autofix the selected PR: fix it again each time it changes; an approved PR gets only its conflicts fixed"},
 	{"A", "Maintain: autofix all your PRs, and any you open later, but not Dependabot's; on when the view opens, A again turns it off"},
-	{"d", "Maintain: show Dependabot's PRs too, to fix them or autofix them; d again hides them"},
+	{"d", "Maintain: show Dependabot's PRs too. Press d again to hide them."},
 	{"r", "resume the selected review, or your PR's last task, in a new terminal tab"},
 	{"o", "open the selected PR in the browser"},
 	{"x x", "stop the selected review or task; the first x asks"},
 	{"w", "start or stop watching for new work"},
 	{"^r", "read the PR lists from GitHub now, not at the next look"},
-	{"f", "Review: type what the reviewers look at (the focus)"},
 	{"l", "show the run log in the right pane; esc puts it away"},
 	{"e", "edit the settings file in $VISUAL or $EDITOR; a change applies when autoreview starts again"},
 	{"drag", "select text in the right pane and copy it"},
@@ -153,7 +151,7 @@ func footerHints(shown tab) []hint {
 	if shown == tabMine {
 		return []hint{{"q", "quit"}, {"f", "fix"}, {"a", "autofix"}, {"o", "open"}, {"/", "find"}, {"tab", "to Review"}}
 	}
-	return []hint{{"q", "quit"}, {"R", "review now"}, {"o", "open"}, {"/", "find"}, {"tab", "to Maintain"}}
+	return []hint{{"q", "quit"}, {"R", "review now"}, {"f", "fix"}, {"o", "open"}, {"/", "find"}, {"tab", "to Maintain"}}
 }
 
 // keysHint is always the last hint and is never cut: it is how a person

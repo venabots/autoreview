@@ -1,5 +1,4 @@
-// Package task is work on one of your own PRs: fix it, or fix only its
-// conflicts.
+// Package task runs a fix on a PR or resolves only its conflicts.
 //
 // A task is not a review, and the difference reaches every part of a run:
 // it runs a skill the person installed, in a worktree of its own, writes no
@@ -25,7 +24,7 @@ const (
 	// Review is a review of somebody else's PR: everything that is not a
 	// task.
 	Review Kind = iota
-	// Fix gets one of your PRs mergeable once: conflicts, review comments
+	// Fix gets a PR mergeable once: conflicts, review comments
 	// and CI. Autofix is running it again as the PR changes.
 	Fix
 	// Conflicts merges the base branch into one of your PRs and resolves
@@ -79,14 +78,15 @@ func (k Kind) Tag() string {
 	return ""
 }
 
-// Request is a task a person asked for, with what the Maintain list knew of
-// the PR at the key press.
 type Request struct {
 	PR        int
 	Kind      Kind
 	Title     string
 	Branch    string
 	CrossRepo bool
+	Author    string
+	// A takeover must start at the commit the person confirmed.
+	ExpectedHead string
 	// KeepWorktree says the PR's worktree was made again for a person to
 	// resume a session in, so the task must not clear it.
 	KeepWorktree bool
@@ -118,10 +118,11 @@ func NotInstalled(k Kind, roots []string, o review.Orchestrator) string {
 // nobody checked.
 func Readback(ctx context.Context, run gh.Runner, slug string, pr int, before string) (string, bool) {
 	out, err := run(ctx, "pr", "view", strconv.Itoa(pr), "--repo", slug, "--json", "headRefOid", "--jq", ".headRefOid")
-	if err != nil {
+	head := strings.TrimSpace(string(out))
+	if err != nil || head == "" || head == "null" {
 		return "unknown", false
 	}
-	return Pushed(before, strings.TrimSpace(string(out))), true
+	return Pushed(before, head), true
 }
 
 // Pushed says whether a head moved.

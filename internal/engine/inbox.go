@@ -68,6 +68,7 @@ func (SetFocus) input()    {}
 func (SetFocus) command()  {}
 
 type listed struct {
+	stale   map[string]bool
 	listing prs.Listing
 	err     error
 }

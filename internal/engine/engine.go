@@ -156,6 +156,7 @@ type Deps struct {
 	// Reopen makes an ended task's worktree again where it was, so its
 	// session can be resumed. It is nil when the run makes no worktrees.
 	Reopen      func(ctx context.Context, r task.Request) (worktree.Prepared, error)
+	OriginHeads func(context.Context, []string) map[string]string
 	Pushed      func(ctx context.Context, pr int, before string) (string, bool)
 	TaskRefusal func(k task.Kind) string
 	// Marks puts a reaction on a PR while its review runs. It is nil under
@@ -251,9 +252,6 @@ type run struct {
 	// remembers about each PR it reviewed.
 	listing prs.Listing
 	track   queue.Track
-	// asks is what the run found when it asked about rebasing each
-	// Dependabot PR, for the head it asked about.
-	asks map[int]queue.Ask
 	// risks is what each PR's risk script said, for the head it rated.
 	risks map[int]riskAsk
 	// reviews is the repository's review for each PR, for the head it was
@@ -276,13 +274,15 @@ type run struct {
 	// jobs is the reviews of the newest pass, with what the engine alone
 	// knows about each.
 	jobs []job
-	// tasks is every task of the run on your own PRs.
-	tasks []taskJob
-	pass  rundir.Pass
-	// requested is the PRs a person asked for while a pass was running,
-	// for the pass after it.
-	requested []int
-	code      int
+	// A look started before a fix ended can still return the old commit.
+	refreshAfterFix bool
+	tasks           []taskJob
+	pass            rundir.Pass
+	// An immediate refresh after a push must not start autofix.
+	refreshOnly bool
+	// A replacement look must still check the other branches for autofix.
+	deferAutofix map[string]bool
+	code         int
 	// namedChecked says the PRs a person named were checked against the
 	// list, and absent says one of them is not on it.
 	namedChecked, absent bool
@@ -349,6 +349,9 @@ func (e *Engine) handle(w workers, r run, in input) run {
 		return reviewPickedInto(r, in)
 	case mineListed:
 		r.pending--
+		if r.refreshOnly || r.refreshAfterFix {
+			return mineRefreshedInto(r, mineRefreshed(in))
+		}
 		return e.mineListed(w, r, in)
 	case mineRefreshed:
 		return mineRefreshedInto(r, in)
@@ -367,9 +370,15 @@ func (e *Engine) handle(w workers, r run, in input) run {
 	case SetWatch:
 		return e.setWatch(w, r, in.On)
 	case LookNow:
+		if r.refreshOnly && r.snap.Looking {
+			r.refreshOnly = false
+			r.refreshAfterFix = true
+		}
 		return e.lookNow(w, r)
 	case IncludeBots:
 		return e.includeBots(w, r, in.On)
+	case TakeOver:
+		return e.takeOver(w, r, in)
 	case RunTask:
 		return e.requestTask(w, r, in.Request)
 	case Babysit:
