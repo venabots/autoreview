@@ -114,3 +114,17 @@ func TestARetrySaysWhichAgentFailed(t *testing.T) {
 	wantOnScreen(t, press(t, m, "j"), "queued · claude failed; waiting for a slot to retry with codex")
 	wantOnScreen(t, press(t, m, "j", "j"), "fallback  claude exit 10: usage limit; retried with codex")
 }
+
+// The pane names the repository's review that a PR got, while it runs and
+// after, in the words the plain printer uses.
+func TestThePaneNamesTheRepositorysReview(t *testing.T) {
+	running, _, _ := following(t, func(j *engine.Job) { j.Review = "adr" })
+	wantOnScreen(t, running, "reviewing 1m03s · claude · adr review")
+
+	m, hs := reviewingModel(t, 200, 40)
+	snap := reviewing(t)
+	snap.Earlier[0].Review = "adr"
+	hs.eng.snap = snap
+	m = send(m, snapshotMsg{snap: snap})
+	wantOnScreen(t, press(t, m, "j", "j"), "uses      the adr review")
+}

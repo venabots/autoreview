@@ -50,6 +50,11 @@ type Job struct {
 	// MaxRisk is the highest risk at which the review was allowed to
 	// approve, or RiskNone for no ceiling.
 	MaxRisk review.Risk
+	// Review is the review the repository defines for the PR, or "" for
+	// the standard review.
+	Review string
+	// ReviewFile is where the prompt of Review was written, or "".
+	ReviewFile string
 	// Resumed is true for a second look in an earlier session.
 	Resumed bool
 	// StartedAt is zero until the review starts.

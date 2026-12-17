@@ -88,7 +88,7 @@ func (e *Engine) startPass(w workers, r run, rows []queue.Row) run {
 	r.snap.Phase = Reviewing
 	r.jobs = make([]job, len(rows))
 	for i, row := range rows {
-		r.jobs[i] = e.queued(row, pass.Dir, r.risks)
+		r.jobs[i] = e.queued(row, pass.Dir, r)
 	}
 	e.journal(PassStarted{Pass: r.snap.Pass, Reviews: len(rows), Limit: e.cfg.Jobs, Dir: pass.Dir})
 	return e.fill(w, r)
@@ -96,12 +96,23 @@ func (e *Engine) startPass(w workers, r run, rows []queue.Row) run {
 
 // queued is a review of the row that waits for a slot in the pass that
 // writes to dir. A review the risk check holds gets the run's level without
-// the approval, so no model is asked to hold it.
-func (e *Engine) queued(row queue.Row, dir string, risks map[int]riskAsk) job {
+// the approval, so no model is asked to hold it. The repository's review
+// for the PR narrows the level, and a read of it that failed holds the
+// approval the same way.
+func (e *Engine) queued(row queue.Row, dir string, r run) job {
 	verdicts, ceiling := e.levelFor(row.PR.Author)
-	if why, held := e.heldByRisk(row.PR, ceiling, risks); held {
+	if why, held := e.heldByRisk(row.PR, ceiling, r.risks); held {
 		e.journal(Noted{Text: why})
 		verdicts, ceiling = e.cfg.Verdicts.WithoutApproval(), review.RiskNone
+	}
+	picked, why, held := e.repoReview(row.PR, r.reviews)
+	if held {
+		e.journal(Noted{Text: why})
+	}
+	before := verdicts
+	verdicts, ceiling = withRepoReview(verdicts, ceiling, picked, held)
+	if note := narrowedNote(row.PR.Number, picked, held, before, verdicts); note != "" {
+		e.journal(Noted{Text: note})
 	}
 	return job{head: row.PR.Head, view: Job{
 		PR:           row.PR.Number,
@@ -111,6 +122,8 @@ func (e *Engine) queued(row queue.Row, dir string, risks map[int]riskAsk) job {
 		Orchestrator: e.cfg.Orchestrator,
 		Verdicts:     verdicts,
 		MaxRisk:      ceiling,
+		Review:       picked.Name,
+		ReviewFile:   picked.File,
 		PassDir:      dir,
 	}}
 }
@@ -284,6 +297,7 @@ func (e *Engine) request(j job, r run) review.Request {
 		Panelists:    e.cfg.Panelists,
 		Verdicts:     j.view.Verdicts,
 		MaxRisk:      j.view.MaxRisk,
+		ReviewFile:   j.view.ReviewFile,
 		Dir:          e.cfg.Repo.Root,
 		Stdout:       r.pass.Stdout(pr),
 		Stderr:       r.pass.Stderr(pr),
@@ -409,7 +423,8 @@ func (e *Engine) retried(w workers, r run, i int, out outcome) run {
 	}
 	j = job{head: j.head, view: Job{
 		PR: j.view.PR, Title: j.view.Title, Author: j.view.Author, State: JobQueued,
-		Orchestrator: *e.cfg.Fallback, Verdicts: j.view.Verdicts, MaxRisk: j.view.MaxRisk, PassDir: j.view.PassDir, First: first,
+		Orchestrator: *e.cfg.Fallback, Verdicts: j.view.Verdicts, MaxRisk: j.view.MaxRisk,
+		Review: j.view.Review, ReviewFile: j.view.ReviewFile, PassDir: j.view.PassDir, First: first,
 	}}
 	e.journal(JobRetrying{Job: j.view})
 	r = withJob(r, i, j)
@@ -535,7 +550,7 @@ func (e *Engine) reviewNow(w workers, r run, pr int) run {
 		i := indexOf(r.jobs, pr)
 		switch {
 		case i < 0:
-			r.jobs = movedFirst(append(slices.Clone(r.jobs), e.queued(asked[0], r.pass.Dir, r.risks)), len(r.jobs))
+			r.jobs = movedFirst(append(slices.Clone(r.jobs), e.queued(asked[0], r.pass.Dir, r)), len(r.jobs))
 			e.journal(Noted{Text: fmt.Sprintf("PR #%d joins pass %d, ahead of the reviews that wait", pr, r.snap.Pass)})
 			return e.fill(w, r)
 		case r.jobs[i].view.State.Settled():
