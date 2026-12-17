@@ -11,7 +11,6 @@ import (
 	"github.com/venabots/autoreview/internal/cli"
 	"github.com/venabots/autoreview/internal/prs"
 	"github.com/venabots/autoreview/internal/review"
-	"github.com/venabots/autoreview/internal/reviews"
 	"github.com/venabots/autoreview/internal/sanitize"
 	"github.com/venabots/autoreview/internal/session"
 	"github.com/venabots/autoreview/internal/skills"
@@ -116,8 +115,8 @@ func reviewFileCopies(cfg cli.Config, o review.Orchestrator, source skills.Sourc
 			continue
 		}
 		if word, known := knowsReviews(path, name); !known {
-			return staleCopyError{fmt.Errorf("the repository defines reviews in %s, but %s does not know %s; update that copy of %s, or remove it so the bundled one runs",
-				reviews.Dir, path, word, name)}
+			return staleCopyError{fmt.Errorf("the repository says how to review its PRs, but %s does not know %s; update that copy of %s, or remove it so the bundled one runs",
+				path, word, name)}
 		}
 	}
 	return nil
@@ -168,15 +167,16 @@ func fallbackOf(p prepared) []review.Orchestrator {
 }
 
 // heldForStaleCopy holds the approval of a PR whose repository review a
-// copy that runs cannot read. The copy would review an ADR as code, or
-// ignore the level the review narrows to.
+// copy that runs cannot read. The copy would review an ADR as code, ignore
+// the level the review narrows to, or stop on the file that holds each
+// REVIEW.md.
 func heldForStaleCopy(pick func(context.Context, prs.PR) review.RepoReview, stale string) func(context.Context, prs.PR) review.RepoReview {
 	if stale == "" {
 		return pick
 	}
 	return func(ctx context.Context, pr prs.PR) review.RepoReview {
 		got := pick(ctx, pr)
-		if got.Name == "" && got.Verdicts == nil {
+		if got.File == "" && got.Name == "" && got.Verdicts == nil {
 			return got
 		}
 		return review.RepoReview{Why: sanitize.Line(stale)}

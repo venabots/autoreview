@@ -17,7 +17,9 @@ type RepoReview struct {
 	Standard bool
 	// Name is the review the repository defines for the PR, or "".
 	Name string
-	// File is where the review's prompt was written for the reviewers.
+	// File is where the review's prompt and each REVIEW.md that covers the
+	// PR were written for the reviewers, or "". The standard review has one
+	// when a REVIEW.md covers the PR.
 	File string
 	// Verdicts is the level the reviews that cover the PR allow, or nil to
 	// keep the run's. A review that covers only some of the PR's paths

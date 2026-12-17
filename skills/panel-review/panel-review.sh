@@ -196,7 +196,7 @@ Options:
   --review-file FILE      The repository's own review for this change: what
                           to look for, as a Markdown file. Every panelist reads
                           it after the focus. autoreview passes it for a PR that
-                          a review in .autoreview/reviews covers.
+                          a review in .autoreview/reviews or a REVIEW.md covers.
   --approach NAME         Default review approach for all panelists that don't
                           set their own (see /approach below). NAME must have a
                           prompts/approaches/NAME.md fragment. Empty = standard

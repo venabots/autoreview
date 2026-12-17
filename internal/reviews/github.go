@@ -1,10 +1,12 @@
 package reviews
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/venabots/autoreview/internal/gh"
 	"github.com/venabots/autoreview/internal/prs"
@@ -31,8 +33,9 @@ type Picker struct {
 }
 
 // Pick reads the repository's reviews at the default branch's commit and
-// picks the one that covers every path the PR changes. Each failure on the
-// way fails the read, which holds the approval.
+// picks the one that covers every path the PR changes. The reviewers also
+// get each REVIEW.md that covers a changed path, whichever review it picks.
+// Each failure on the way fails the read, which holds the approval.
 func (p Picker) Pick(ctx context.Context, pr prs.PR) review.RepoReview {
 	r := trustedref.Reader{GH: p.GH, Repo: p.Repo}
 	at, err := r.Ref(ctx)
@@ -43,26 +46,24 @@ func (p Picker) Pick(ctx context.Context, pr prs.PR) review.RepoReview {
 	if err != nil {
 		return failed(fmt.Sprintf("reading %s from %s: %v", Dir, at, err))
 	}
-	if len(set) == 0 {
-		return review.RepoReview{Standard: true}
-	}
 	changed, err := r.Changed(ctx, pr.Number)
 	if err != nil {
 		return failed(err.Error())
 	}
 	chosen, found, err := Pick(set, changed)
-	level, narrowedBy := Narrowing(set, changed)
-	switch {
-	case err != nil:
-		return failed(err.Error())
-	case !found:
-		return review.RepoReview{Standard: true, Verdicts: level, NarrowedBy: narrowedBy}
-	}
-	file, err := p.write(chosen)
 	if err != nil {
-		return failed(fmt.Sprintf("writing the prompt of %s: %v", chosen.Name, err))
+		return failed(err.Error())
 	}
-	return review.RepoReview{Name: chosen.Name, File: file, Verdicts: level, NarrowedBy: narrowedBy}
+	guide, err := guidance(ctx, r, changed, at)
+	if err != nil {
+		return failed(err.Error())
+	}
+	file, err := p.write(chosen, guide)
+	if err != nil {
+		return failed(fmt.Sprintf("writing the review's prompt: %v", err))
+	}
+	level, narrowedBy := Narrowing(set, changed)
+	return review.RepoReview{Standard: !found, Name: chosen.Name, File: file, Verdicts: level, NarrowedBy: narrowedBy}
 }
 
 // read is every review in Dir at the commit, or none when there is no Dir.
@@ -98,15 +99,24 @@ func (p Picker) read(ctx context.Context, r trustedref.Reader, at trustedref.Ref
 	return set, nil
 }
 
-// write puts the review's prompt in a file of the run's own, which the
-// reviewers read. The checkout's copy may be on any branch, so it is never
-// the one they read.
-func (p Picker) write(chosen Review) (string, error) {
-	f, err := os.CreateTemp(p.Dir, "review-"+chosen.Name+"-*.md")
+// write puts the review's prompt and the guidance in a file of the run's
+// own, which the reviewers read, or gives "" when there is neither. The
+// checkout's copy may be on any branch, so it is never the one they read.
+func (p Picker) write(chosen Review, guide string) (string, error) {
+	text, name := chosen.Prompt, cmp.Or(chosen.Name, "standard")
+	switch {
+	case text == "" && guide == "":
+		return "", nil
+	case text == "":
+		text = guide
+	case guide != "":
+		text = strings.TrimRight(text, "\n") + "\n\n" + guide
+	}
+	f, err := os.CreateTemp(p.Dir, "review-"+name+"-*.md")
 	if err != nil {
 		return "", err
 	}
-	_, err = f.WriteString(chosen.Prompt)
+	_, err = f.WriteString(text)
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}
@@ -117,9 +127,10 @@ func failed(why string) review.RepoReview {
 	return review.RepoReview{Why: sanitize.Line(why)}
 }
 
-// Defined says the default branch defines at least one review. The run
-// asks once, before it starts, to refuse a copy of a skill that would
-// ignore the reviews.
+// Defined says the default branch defines at least one review, or has a
+// REVIEW.md at its root, which covers every PR. The run asks once, before
+// it starts, to refuse a copy of a skill that would ignore them. A
+// REVIEW.md in a directory covers only some PRs, and is found with them.
 func Defined(ctx context.Context, run gh.Runner, rc repo.Context) (bool, error) {
 	r := trustedref.Reader{GH: run, Repo: rc}
 	at, err := r.Ref(ctx)
@@ -127,13 +138,14 @@ func Defined(ctx context.Context, run gh.Runner, rc repo.Context) (bool, error) 
 		return false, err
 	}
 	entries, err := r.List(ctx, Dir, at.Commit)
-	if trustedref.NotFound(err) {
-		return false, nil
-	}
-	if err != nil {
+	if err != nil && !trustedref.NotFound(err) {
 		return false, fmt.Errorf("reading %s from %s: %w", Dir, at, err)
 	}
 	// Any entry but the README counts, a stray file too: read fails on it,
 	// and the run must not start with copies that the fix would then need.
-	return slices.ContainsFunc(entries, func(e trustedref.Entry) bool { return e.Name != readme }), nil
+	if slices.ContainsFunc(entries, func(e trustedref.Entry) bool { return e.Name != readme }) {
+		return true, nil
+	}
+	root, err := guidance(ctx, r, []string{guidanceFile}, at)
+	return root != "", err
 }

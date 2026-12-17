@@ -386,6 +386,36 @@ person to approve it.
 `migration` and `infra`. Their globs do not overlap. Edit them to fit the
 repository.
 
+**`REVIEW.md` files.** A directory can say what matters in its own code. Put a
+`REVIEW.md` in it, as plain Markdown with no header:
+
+- It covers every path under its directory. One at the repository root covers
+  every path.
+- A PR's reviewers get each `REVIEW.md` that covers a path the PR changes, the
+  old path of a rename too. They come in order from the root down, each under a
+  heading that names the paths it covers. They add to each other, and none
+  replaces another.
+- They go with whichever review the PR gets, after the body of a repository
+  review, and to the reviewers as the same kind of input: they can add a check,
+  and cannot drop a defect, lower a risk or set the verdict. To narrow the
+  verdicts, use `.autoreview/reviews`.
+- A `Risk script:` line is left out of what the reviewers get. Only the root file
+  can name a risk script.
+- They are read at the same default-branch commit as the reviews, never from the
+  PR or its base. A symbolic link is not followed.
+- One file holds 32 KiB at most, and the files for one PR 64 KiB together. Over
+  a limit, or when GitHub does not serve the files or the list of the PR's paths,
+  the PR gets the standard review without the approval, and the log says why.
+  GitHub lists at most 3,000 changed files, so a larger PR is held too.
+
+A `REVIEW.md` at the root counts as a review of the repository's own when a run
+checks the installed copies of the skills at its start. One in a directory does
+not: with a stale copy, each PR that it covers waits for a person to approve it.
+
+Panelists work in a checkout of the PR. They are told that a `REVIEW.md` there is
+part of the change. Their own programs still load the checkout's `AGENTS.md` and
+`CLAUDE.md`, which the PR can change.
+
 **Panel models.** A review hands `panel.panelists` to `panel-review` through
 `$PANEL_REVIEW_PANELISTS`, unless you set that variable yourself. Name at least
 2, because `auto-review` approves only when several models review. With codex as

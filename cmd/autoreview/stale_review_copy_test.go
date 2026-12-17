@@ -13,7 +13,7 @@ import (
 // that the repository's reviews leave alone is not held.
 func TestAReviewThatAStaleCopyCannotReadHoldsTheApproval(t *testing.T) {
 	comment := review.VerdictsCommentOnly
-	const stale = "the repository defines reviews in .autoreview/reviews, but SKILL.md does not know --review-file"
+	const stale = "the repository says how to review its PRs, but SKILL.md does not know --review-file"
 	cases := []struct {
 		name   string
 		picked review.RepoReview
@@ -21,6 +21,7 @@ func TestAReviewThatAStaleCopyCannotReadHoldsTheApproval(t *testing.T) {
 	}{
 		{"the standard review", review.RepoReview{Standard: true}, false},
 		{"a named review", review.RepoReview{Name: "adr", File: "/runs/review-adr-1.md"}, true},
+		{"the standard review with a REVIEW.md", review.RepoReview{Standard: true, File: "/runs/review-standard-1.md"}, true},
 		{"a narrowed standard review", review.RepoReview{Standard: true, Verdicts: &comment, NarrowedBy: []string{"adr"}}, true},
 	}
 	for _, c := range cases {
