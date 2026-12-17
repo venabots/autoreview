@@ -15,7 +15,7 @@ func TestSpecsParseWithAndWithoutAModel(t *testing.T) {
 		wantErr string
 	}{
 		{"claude", Spec{Backend: "claude"}, ""},
-		{"opencode:zai/glm-5.3", Spec{Backend: "opencode", Model: "zai/glm-5.3"}, ""},
+		{"opencode:opencode-go/qwen3.7-max", Spec{Backend: "opencode", Model: "opencode-go/qwen3.7-max"}, ""},
 		{"gpt4", Spec{}, "unknown panelist backend"},
 		{"claude:", Spec{}, "names no model"},
 	}
@@ -44,7 +44,7 @@ func TestAutodetectFindsWhatIsInstalledInV1sOrder(t *testing.T) {
 func TestIDsStayUniqueAndPathSafe(t *testing.T) {
 	specs := []Spec{
 		{Backend: "claude"},
-		{Backend: "opencode", Model: "zai/glm-5.3"},
+		{Backend: "opencode", Model: "opencode-go/qwen3.7-max"},
 		{Backend: "claude"},
 		{Backend: "claude", Model: "opus-4.8"},
 		{Backend: "claude"},
@@ -54,7 +54,7 @@ func TestIDsStayUniqueAndPathSafe(t *testing.T) {
 	for _, p := range ResolvePanel(specs) {
 		ids = append(ids, p.ID)
 	}
-	want := []string{"claude", "opencode-zai-glm-5.3", "claude-2", "claude-opus-4.8", "claude-3"}
+	want := []string{"claude", "opencode-opencode-go-qwen3.7-max", "claude-2", "claude-opus-4.8", "claude-3"}
 	if !slices.Equal(ids, want) {
 		t.Errorf("ids %q, want %q", ids, want)
 	}

@@ -27,7 +27,7 @@
     }
   },
   "attention": [
-    "glm-5.3 on opencode answered 4 of 36 launches"
+    "qwen3.7-max on opencode answered 4 of 36 launches"
   ],
   "unresolved": {
     "a human": 1,
@@ -152,7 +152,7 @@
     {
       "key": {
         "backend": "opencode",
-        "model": "glm-5.3"
+        "model": "qwen3.7-max"
       },
       "runs": 36,
       "answered": 4,
