@@ -32,3 +32,30 @@ func TestTheCompactBuildWrapsAndCleansTheReview(t *testing.T) {
 		}
 	}
 }
+
+// The word wrap can leave a dash past the edge, and the viewport cuts what
+// does not fit. A command in a review would then read as a different one.
+func TestTheCompactBuildKeepsEveryDashInsideThePane(t *testing.T) {
+	source := "git checkout trunk -- src"
+	for width := 1; width <= len(source); width++ {
+		got := markdown(source, width, true)
+		if unspaced(got) != unspaced(source) {
+			t.Errorf("at %d columns the text became %q", width, got)
+		}
+		for _, line := range strings.Split(got, "\n") {
+			if ansi.StringWidth(line) > width {
+				t.Errorf("at %d columns the line %q is too wide", width, line)
+			}
+		}
+	}
+}
+
+func unspaced(s string) string {
+	return strings.Join(strings.Fields(s), "")
+}
+
+func TestTheCompactBuildAddsNoBlankLineBeforeADash(t *testing.T) {
+	if got, want := markdown("go test -race", 7, true), "go test\n-race"; got != want {
+		t.Errorf("the wrapped command is %q, want %q", got, want)
+	}
+}

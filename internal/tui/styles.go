@@ -5,8 +5,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// A span needs only its color and weight. Copying a full layout style
-// into each word costs more than the rest of the frame.
+// spanStyle is a lipgloss style cut down to what a span needs. Copying a full
+// layout style into each word costs more than the rest of the frame.
 type spanStyle struct {
 	prefix string
 	bold   bool
