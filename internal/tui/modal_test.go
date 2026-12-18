@@ -55,7 +55,7 @@ func TestALongKeyLineWrapsUnderItsOwnWords(t *testing.T) {
 			t.Errorf("the line does not go on under its own words:\n%s\n%s", l, next)
 		}
 		rest := strings.Join(strings.Fields(strings.NewReplacer("│", "").Replace(l[at:]+" "+next[at:])), " ")
-		if want := "resume the selected review, or your PR's last task, in a new terminal tab"; rest != want {
+		if want := "resume the selected review, or your PR's last task, in a new terminal"; rest != want {
 			t.Errorf("the wrapped line reads %q, want %q", rest, want)
 		}
 		return

@@ -567,7 +567,9 @@ autoreview doctor --no-probe   # read the ledger only; spends nothing
 - `pgrep`, which stops a session being resumed while another process holds it.
   It is standard on macOS, and in `procps` on Linux.
 - For `r`: [Herdr](https://herdr.dev), [cmux](https://cmux.io) or
-  [Ghostty](https://ghostty.org) on macOS, to open the new tab.
+  [Ghostty](https://ghostty.org) on macOS, to open the new tab. In the
+  herdr-app window, `r` runs the session in a new herdr-core terminal and
+  shows it over your tab. Keep it as a tab or close it there.
 
 ## Troubleshooting
 
