@@ -1,9 +1,9 @@
 // Package term opens a new terminal tab and runs a command in it. The view
 // uses it to reopen a finished review while it stays up.
 //
-// It knows three terminals and finds the one it is in from the environment:
-// Herdr, cmux, and Ghostty on macOS. Ghostty is driven through AppleScript,
-// which is why it is macOS only.
+// It knows four terminals and finds the one it is in from the environment:
+// Herdr, the herdr-app window, cmux, and Ghostty on macOS. Ghostty is
+// driven through AppleScript, which is why it is macOS only.
 //
 // Every program runs through a Runner, with no stdin and with its output
 // captured. The view owns the terminal, and a child that read it would take
@@ -26,6 +26,8 @@ type Kind int
 const (
 	None Kind = iota
 	Herdr
+	// HerdrApp is the herdr-app window, whose terminals herdr-core runs.
+	HerdrApp
 	Cmux
 	Ghostty
 )
@@ -34,7 +36,7 @@ const (
 // review in a new cmux tab". None has no name.
 func (k Kind) Name() string {
 	switch k {
-	case Herdr:
+	case Herdr, HerdrApp:
 		return "Herdr"
 	case Cmux:
 		return "cmux"
@@ -43,6 +45,23 @@ func (k Kind) Name() string {
 	default:
 		return ""
 	}
+}
+
+// Place is where a message says the command opened, as in "opened PR
+// #9's review in a new cmux tab". herdr-app shows the terminal over the
+// person's tab, which is not a new tab until they keep it. None has no
+// place.
+func (k Kind) Place() string {
+	switch k {
+	case None:
+		return ""
+	case HerdrApp:
+		return "a Herdr peek"
+	}
+	if name := k.Name(); name != "" {
+		return "a new " + name + " tab"
+	}
+	return ""
 }
 
 // Env is what detection reads. It is a value so that a test passes its own
@@ -81,14 +100,21 @@ func (e Env) has(program string) bool {
 
 // Detect picks the terminal this process is in, or None.
 //
-// The order is v1's. Herdr and cmux each need their CLI on PATH as well as
-// their variable: a variable that a parent shell left behind must fall
-// through to the next terminal and not name one that cannot be driven.
-// A variable that is set to nothing counts as not set.
+// The order is v1's, with herdr-app after Herdr. Herdr, herdr-app and cmux
+// each need their CLIs on PATH as well as their variable: a variable that a
+// parent shell left behind must fall through to the next terminal and not
+// name one that cannot be driven. A variable that is set to nothing counts
+// as not set.
+//
+// herdr-app draws its terminals with Ghostty's engine and sets
+// TERM_PROGRAM=ghostty, so it must come before Ghostty. The AppleScript for
+// Ghostty would start or raise the Ghostty app instead.
 func Detect(env Env) Kind {
 	switch {
 	case env.get("HERDR_ENV") == "1" && env.has("herdr"):
 		return Herdr
+	case env.get("HC_TERMINAL_ID") != "" && env.has("hc") && env.has("herdr-app"):
+		return HerdrApp
 	case env.get("CMUX_SURFACE_ID") != "" && env.has("cmux"):
 		return Cmux
 	case env.get("TERM_PROGRAM") == "ghostty" && env.GOOS == "darwin":
@@ -115,6 +141,8 @@ func Open(ctx context.Context, run Runner, env Env, label, command string) (Kind
 	switch kind {
 	case Herdr:
 		return kind, openInHerdr(ctx, run, env.get("HERDR_WORKSPACE_ID"), label, command)
+	case HerdrApp:
+		return kind, openInHerdrApp(ctx, run, command)
 	case Cmux:
 		return kind, openInCmux(ctx, run, label, command)
 	case Ghostty:
@@ -130,11 +158,11 @@ func Open(ctx context.Context, run Runner, env Env, label, command string) (Kind
 // work there.
 func noTerminal(env Env) error {
 	if env.get("TERM_PROGRAM") == "ghostty" {
-		return errors.New("no terminal that can open a tab: Ghostty opens one on macOS only (AppleScript), and neither Herdr nor cmux was found")
+		return errors.New("no terminal that can open a tab: Ghostty opens one on macOS only (AppleScript), and none of Herdr, herdr-app and cmux was found")
 	}
 	return fmt.Errorf(
-		"no terminal that can open a tab: this needs Herdr, cmux, or Ghostty on macOS (HERDR_ENV=%s CMUX_SURFACE_ID=%s TERM_PROGRAM=%s)",
-		shown(env.get("HERDR_ENV")), shown(env.get("CMUX_SURFACE_ID")), shown(env.get("TERM_PROGRAM")),
+		"no terminal that can open a tab: this needs Herdr, herdr-app, cmux, or Ghostty on macOS (HERDR_ENV=%s HC_TERMINAL_ID=%s CMUX_SURFACE_ID=%s TERM_PROGRAM=%s)",
+		shown(env.get("HERDR_ENV")), shown(env.get("HC_TERMINAL_ID")), shown(env.get("CMUX_SURFACE_ID")), shown(env.get("TERM_PROGRAM")),
 	)
 }
 

@@ -31,8 +31,8 @@ type Engine interface {
 type Actions struct {
 	// Open opens one PR in the browser.
 	Open func(ctx context.Context, pr int) error
-	// OpenTab opens a new terminal tab that runs command, and says which
-	// terminal it used.
+	// OpenTab opens a new terminal tab that runs command, and says where,
+	// as in "a new cmux tab".
 	OpenTab func(ctx context.Context, label, command string) (where string, err error)
 	// ResumeCommand writes the command line that reopens a review in dir.
 	ResumeCommand func(dir, reopen string) string

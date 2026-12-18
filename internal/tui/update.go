@@ -266,7 +266,7 @@ func resumedText(msg resumedMsg) string {
 	if msg.err != nil {
 		return fmt.Sprintf("could not reopen PR #%d's %s: %s", msg.pr, msg.what, sanitize.Line(msg.err.Error()))
 	}
-	return fmt.Sprintf("opened PR #%d's %s in a new %s tab", msg.pr, msg.what, msg.where)
+	return fmt.Sprintf("opened PR #%d's %s in %s", msg.pr, msg.what, msg.where)
 }
 
 // reviewNow asks for a review of the selected PR, whatever holds it.

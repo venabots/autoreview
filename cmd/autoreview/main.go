@@ -232,7 +232,7 @@ func actions(rc repo.Context) tui.Actions {
 		},
 		OpenTab: func(ctx context.Context, label, command string) (string, error) {
 			kind, err := term.Open(ctx, term.Exec, term.OSEnv(), label, command)
-			return kind.Name(), err
+			return kind.Place(), err
 		},
 		ResumeCommand: term.ResumeCommand,
 		Transcript:    session.StoreIn(session.ConfigDir(os.Getenv)).Transcript,
