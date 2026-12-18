@@ -329,8 +329,7 @@ func TestRSaysWhyThereIsNothingToResume(t *testing.T) {
 	m, hs := reviewingModel(t, 150, 30)
 
 	wantOnScreen(t, press(t, m, "r"), "PR #9 is being reviewed; resume it when the review ends")
-	wantOnScreen(t, press(t, m, "j", "r"), "PR #8 has no finished review to resume")
-	wantOnScreen(t, press(t, m, "G", "r"), "PR #5 has no finished review to resume")
+	wantOnScreen(t, press(t, m, "j", "r"), "PR #8 waits for its review; resume it when the review ends")
 
 	snap := reviewing(t)
 	snap.Earlier[0].Session = ""

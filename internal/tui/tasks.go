@@ -155,10 +155,15 @@ func (m Model) taskCommand(job engine.Job) string {
 	return m.act.ResumeCommand(job.Worktree, job.Orchestrator.ReopenCommand(sessionOf(job)))
 }
 
+// resumeLabel is the name of a tab that resumes a session of PR pr.
+func resumeLabel(pr int) string {
+	return fmt.Sprintf("PR %d Resume", pr)
+}
+
 // openTab opens a new terminal off the update loop: a slow launch must
 // not freeze the screen.
 func (m Model) openTab(pr int, what, command string) tea.Cmd {
-	label := fmt.Sprintf("PR %d Resume", pr)
+	label := resumeLabel(pr)
 	openTab := m.act.OpenTab
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)

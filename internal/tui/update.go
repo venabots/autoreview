@@ -41,6 +41,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case openedMsg:
 		return m.flashed(openedText(msg)), nil
 	case resumedMsg:
+		if msg.earlier {
+			m = m.sought(msg)
+		}
 		return m.flashed(resumedText(msg)), nil
 	case settingsEditedMsg:
 		return m.flashed(settingsEditedText(msg)), nil
@@ -253,8 +256,10 @@ func (m Model) resuming() (tea.Model, tea.Cmd) {
 	switch {
 	case row.running():
 		return m.flashed(fmt.Sprintf("PR #%d is being reviewed; resume it when the review ends", row.pr)), nil
+	case row.job == nil:
+		return m.seekEarlier(row.pr)
 	case !finished:
-		return m.flashed(fmt.Sprintf("PR #%d has no finished review to resume", row.pr)), nil
+		return m.flashed(fmt.Sprintf("PR #%d waits for its review; resume it when the review ends", row.pr)), nil
 	case job.Session == "":
 		return m.flashed(fmt.Sprintf("PR #%d's review has no session to resume", row.pr)), nil
 	}
@@ -266,7 +271,11 @@ func resumedText(msg resumedMsg) string {
 	if msg.err != nil {
 		return fmt.Sprintf("could not reopen PR #%d's %s: %s", msg.pr, msg.what, sanitize.Line(msg.err.Error()))
 	}
-	return fmt.Sprintf("opened PR #%d's %s in %s", msg.pr, msg.what, msg.where)
+	text := fmt.Sprintf("opened PR #%d's %s in %s", msg.pr, msg.what, msg.where)
+	if msg.older {
+		return text + "; a newer review cannot be resumed here"
+	}
+	return text
 }
 
 // reviewNow asks for a review of the selected PR, whatever holds it.
