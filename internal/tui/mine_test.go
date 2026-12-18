@@ -168,7 +168,7 @@ func TestRResumesTheLastTaskInItsWorktree(t *testing.T) {
 	})
 	next, cmd := m.Update(keys["r"])
 	m = next.(Model)
-	wantOnScreen(t, m, "opening PR #4's task in a new tab")
+	wantOnScreen(t, m, "opening PR #4's task")
 	if cmd == nil {
 		t.Fatal("r started nothing")
 	}
@@ -189,7 +189,7 @@ func TestRResumesATaskInYourOwnWorktree(t *testing.T) {
 	wantOnScreen(t, m, "worktree  /home/me/work (yours)")
 	next, cmd := m.Update(keys["r"])
 	m = next.(Model)
-	wantOnScreen(t, m, "opening PR #4's task in a new tab")
+	wantOnScreen(t, m, "opening PR #4's task")
 	if cmd == nil {
 		t.Fatal("r started nothing")
 	}

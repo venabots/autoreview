@@ -80,7 +80,7 @@ func newModel(t *testing.T, w, h int) (Model, *harness) {
 		},
 		OpenTab: func(_ context.Context, label, command string) (string, error) {
 			hs.tabs = append(hs.tabs, label+": "+command)
-			return "cmux", hs.tabErr
+			return "a new cmux tab", hs.tabErr
 		},
 		ResumeCommand: func(dir, reopen string) string { return "cd " + dir + " && " + reopen },
 		EarlierSession: func(_ context.Context, pr int) (string, bool, error) {
