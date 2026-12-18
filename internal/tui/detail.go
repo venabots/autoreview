@@ -145,7 +145,7 @@ func lastReview(job engine.Job, f facts) []line {
 	if job.Session != "" {
 		lines = append(lines,
 			field("session", word{job.Session, plainStyle}),
-			field("resume", word{"r opens it in a new tab, or run:", dimStyle}),
+			field("resume", word{"r opens it, or run:", dimStyle}),
 			note(strings.Repeat(" ", fieldWidth)+f.resumeCommand(f.root, job.Orchestrator.ReopenCommand(job.Session)), plainStyle),
 		)
 	}

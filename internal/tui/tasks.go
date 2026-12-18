@@ -146,16 +146,16 @@ func (m Model) resumingTask() (tea.Model, tea.Cmd) {
 	case row.task.Kept == "" && !row.task.Yours:
 		return m.reopenPressed(*row.task), nil
 	}
-	return m.flashed(fmt.Sprintf("opening PR #%d's task in a new tab", pr)), m.openTab(pr, "task", m.taskCommand(*row.task))
+	return m.flashed(fmt.Sprintf("opening PR #%d's task", pr)), m.openTab(pr, "task", m.taskCommand(*row.task))
 }
 
-// taskCommand is the line a new tab runs to reopen a task's session in
-// its worktree.
+// taskCommand is the line a new terminal runs to reopen a task's session
+// in its worktree.
 func (m Model) taskCommand(job engine.Job) string {
 	return m.act.ResumeCommand(job.Worktree, job.Orchestrator.ReopenCommand(sessionOf(job)))
 }
 
-// openTab opens a terminal tab off the update loop: a slow launch must
+// openTab opens a new terminal off the update loop: a slow launch must
 // not freeze the screen.
 func (m Model) openTab(pr int, what, command string) tea.Cmd {
 	label := fmt.Sprintf("PR %d Resume", pr)

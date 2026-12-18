@@ -10,10 +10,11 @@ import (
 
 // The window hears of a terminal about a second after hc has started it,
 // and refuses a peek before then as "no running terminal". The peek is
-// asked again every herdrAppPoll, herdrAppTries times in all.
+// asked again every herdrAppPoll until herdrAppWait has passed. The wait
+// bounds the slow calls too, not only the pauses between them.
 const (
-	herdrAppPoll  = 250 * time.Millisecond
-	herdrAppTries = 12
+	herdrAppPoll = 250 * time.Millisecond
+	herdrAppWait = 3 * time.Second
 )
 
 // openInHerdrApp runs the command in a new herdr-core terminal, then shows
@@ -37,20 +38,43 @@ func openInHerdrApp(ctx context.Context, run Runner, command string) error {
 	if !ok {
 		return fmt.Errorf("hc run: no terminal address in its output: %s", trimEnd(string(out)))
 	}
-	for try := 1; ; try++ {
-		_, err = run(ctx, "herdr-app", "do", "terminal.peek", "--terminal", address)
-		if err == nil || try == herdrAppTries {
-			break
+	if err := peek(ctx, run, address); err != nil {
+		return &NotShown{Address: address, Err: err}
+	}
+	return nil
+}
+
+// NotShown is a session that runs in a herdr-core terminal that herdr-app
+// did not show. It is not a failure to reopen: the person attaches to the
+// terminal, and a second r would start a second agent on one session.
+type NotShown struct {
+	Address string
+	Err     error
+}
+
+func (e *NotShown) Error() string {
+	return fmt.Sprintf("the session runs in %s (hc attach %s), but herdr-app did not show it: %v", e.Address, e.Address, e.Err)
+}
+
+func (e *NotShown) Unwrap() error {
+	return e.Err
+}
+
+// peek shows the terminal in the window, and asks again until the wait
+// ends.
+func peek(ctx context.Context, run Runner, address string) error {
+	ctx, cancel := context.WithTimeout(ctx, herdrAppWait)
+	defer cancel()
+	for {
+		_, err := run(ctx, "herdr-app", "do", "terminal.peek", "--terminal", address)
+		if err == nil {
+			return nil
 		}
 		settle(ctx, herdrAppPoll)
 		if ctx.Err() != nil {
-			break
+			return err
 		}
 	}
-	if err != nil {
-		return fmt.Errorf("herdr-app could not show terminal %s, which runs the session; run hc attach %s: %w", address, address, err)
-	}
-	return nil
 }
 
 // hcAddress is a terminal's address, `t7` or `machine/t7`. An address that

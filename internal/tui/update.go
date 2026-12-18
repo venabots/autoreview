@@ -242,8 +242,8 @@ func openedText(msg openedMsg) string {
 	return fmt.Sprintf("opened PR #%d in the browser", msg.pr)
 }
 
-// resuming reopens the selected review in a new terminal tab. The view
-// stays up, and the tab holds the session from then on.
+// resuming reopens the selected review in a new terminal. The view stays
+// up, and that terminal holds the session from then on.
 func (m Model) resuming() (tea.Model, tea.Cmd) {
 	row, ok := m.selectedReview()
 	if !ok {
@@ -259,7 +259,7 @@ func (m Model) resuming() (tea.Model, tea.Cmd) {
 		return m.flashed(fmt.Sprintf("PR #%d's review has no session to resume", row.pr)), nil
 	}
 	command := m.act.ResumeCommand(m.snap.Repo.Root, job.Orchestrator.ReopenCommand(job.Session))
-	return m.flashed(fmt.Sprintf("opening PR #%d's review in a new tab", row.pr)), m.openTab(row.pr, "review", command)
+	return m.flashed(fmt.Sprintf("opening PR #%d's review", row.pr)), m.openTab(row.pr, "review", command)
 }
 
 func resumedText(msg resumedMsg) string {

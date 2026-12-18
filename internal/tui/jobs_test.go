@@ -107,7 +107,7 @@ func TestAFinishedReviewShowsWhatItFoundAndItsText(t *testing.T) {
 		"#6 Tidy the docs", "R reviews it again now",
 		"LAST REVIEW", "result    done", "verdict   commented", "risk      MEDIUM", "findings  1 should-fix",
 		"spent     4m00s · $0.42 · claude-fable-5", "session   "+sessionOf6,
-		"resume    r opens it in a new tab, or run:", "cd /sandbox/repo && claude --resume "+sessionOf6,
+		"resume    r opens it, or run:", "cd /sandbox/repo && claude --resume "+sessionOf6,
 		"not approved yet because:", "- [MEDIUM] (money, irreversible) src/pay.rs:88 — a retried checkout charges the card twice",
 		"REVIEW", "Overview", "retry", "charges twice",
 	)
@@ -302,13 +302,13 @@ func TestLShowsTheRunLogAndFollowsIt(t *testing.T) {
 	wantOnScreen(t, press(t, m, "l"), "#9 Add retry logic")
 }
 
-func TestRReopensAFinishedReviewInANewTab(t *testing.T) {
+func TestRReopensAFinishedReview(t *testing.T) {
 	m, hs := reviewingModel(t, 150, 30)
 	m = press(t, m, "j", "j")
 
 	next, cmd := m.Update(keys["r"])
 	m = next.(Model)
-	wantOnScreen(t, m, "opening PR #6's review in a new tab")
+	wantOnScreen(t, m, "opening PR #6's review")
 	if cmd == nil {
 		t.Fatal("r started nothing")
 	}

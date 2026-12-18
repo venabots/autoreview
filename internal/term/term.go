@@ -1,8 +1,9 @@
-// Package term opens a new terminal tab and runs a command in it. The view
-// uses it to reopen a finished review while it stays up.
+// Package term opens a new terminal and runs a command in it: a new tab,
+// or a peek in the herdr-app window. The view uses it to reopen a finished
+// review while it stays up.
 //
 // It knows four terminals and finds the one it is in from the environment:
-// Herdr, the herdr-app window, cmux, and Ghostty on macOS. Ghostty is
+// Herdr, cmux, the herdr-app window, and Ghostty on macOS. Ghostty is
 // driven through AppleScript, which is why it is macOS only.
 //
 // Every program runs through a Runner, with no stdin and with its output
@@ -26,14 +27,13 @@ type Kind int
 const (
 	None Kind = iota
 	Herdr
+	Cmux
 	// HerdrApp is the herdr-app window, whose terminals herdr-core runs.
 	HerdrApp
-	Cmux
 	Ghostty
 )
 
-// Name is the word a message uses for the terminal, as in "opened PR #9's
-// review in a new cmux tab". None has no name.
+// Name is the terminal's word, which Place builds on. None has no name.
 func (k Kind) Name() string {
 	switch k {
 	case Herdr, HerdrApp:
@@ -62,6 +62,17 @@ func (k Kind) Place() string {
 		return "a new " + name + " tab"
 	}
 	return ""
+}
+
+// Opened is where a message says Open ran the command, or why it did not.
+// A session that runs in a terminal herdr-app did not show is opened, and
+// the place says how to attach to it.
+func Opened(kind Kind, err error) (string, error) {
+	var hidden *NotShown
+	if errors.As(err, &hidden) {
+		return fmt.Sprintf("terminal %s; hc attach %s", hidden.Address, hidden.Address), nil
+	}
+	return kind.Place(), err
 }
 
 // Env is what detection reads. It is a value so that a test passes its own
@@ -100,23 +111,25 @@ func (e Env) has(program string) bool {
 
 // Detect picks the terminal this process is in, or None.
 //
-// The order is v1's, with herdr-app after Herdr. Herdr, herdr-app and cmux
-// each need their CLIs on PATH as well as their variable: a variable that a
-// parent shell left behind must fall through to the next terminal and not
-// name one that cannot be driven. A variable that is set to nothing counts
-// as not set.
+// The order is v1's, with herdr-app between cmux and Ghostty. Herdr,
+// cmux and herdr-app each need their CLIs on PATH as well as their
+// variable: a variable that a parent shell left behind must fall through to
+// the next terminal and not name one that cannot be driven. A variable that
+// is set to nothing counts as not set.
 //
 // herdr-app draws its terminals with Ghostty's engine and sets
 // TERM_PROGRAM=ghostty, so it must come before Ghostty. The AppleScript for
-// Ghostty would start or raise the Ghostty app instead.
+// Ghostty would start or raise the Ghostty app instead. It comes after
+// cmux, so an HC_TERMINAL_ID that a shell passed on does not take a live
+// cmux tab.
 func Detect(env Env) Kind {
 	switch {
 	case env.get("HERDR_ENV") == "1" && env.has("herdr"):
 		return Herdr
-	case env.get("HC_TERMINAL_ID") != "" && env.has("hc") && env.has("herdr-app"):
-		return HerdrApp
 	case env.get("CMUX_SURFACE_ID") != "" && env.has("cmux"):
 		return Cmux
+	case env.get("HC_TERMINAL_ID") != "" && env.has("hc") && env.has("herdr-app"):
+		return HerdrApp
 	case env.get("TERM_PROGRAM") == "ghostty" && env.GOOS == "darwin":
 		return Ghostty
 	default:
@@ -124,12 +137,13 @@ func Detect(env Env) Kind {
 	}
 }
 
-// Open opens a new tab labelled label and runs command in it. It returns
-// the terminal it used and, on a failure, an error that names the step
-// that failed.
+// Open runs command in a new tab labelled label, or in a peek in the
+// herdr-app window. It returns the terminal it used and, on a failure, an
+// error that names the step that failed. Ghostty and herdr-app cannot
+// name a tab, so they do not use the label.
 //
-// With no terminal it returns None and an error that names the three it
-// knows. Without that, the key that reopens a review would do nothing and
+// With no terminal it returns None and an error that names the terminals
+// it knows. Without that, the key that reopens a review would do nothing and
 // say nothing.
 //
 // label and command can hold text that came from a PR. Each one is passed
@@ -141,10 +155,10 @@ func Open(ctx context.Context, run Runner, env Env, label, command string) (Kind
 	switch kind {
 	case Herdr:
 		return kind, openInHerdr(ctx, run, env.get("HERDR_WORKSPACE_ID"), label, command)
-	case HerdrApp:
-		return kind, openInHerdrApp(ctx, run, command)
 	case Cmux:
 		return kind, openInCmux(ctx, run, label, command)
+	case HerdrApp:
+		return kind, openInHerdrApp(ctx, run, command)
 	case Ghostty:
 		return kind, openInGhostty(ctx, run, command)
 	default:
@@ -158,11 +172,11 @@ func Open(ctx context.Context, run Runner, env Env, label, command string) (Kind
 // work there.
 func noTerminal(env Env) error {
 	if env.get("TERM_PROGRAM") == "ghostty" {
-		return errors.New("no terminal that can open a tab: Ghostty opens one on macOS only (AppleScript), and none of Herdr, herdr-app and cmux was found")
+		return errors.New("no terminal that can open a tab: Ghostty opens one on macOS only (AppleScript), and none of Herdr, cmux and herdr-app was found")
 	}
 	return fmt.Errorf(
-		"no terminal that can open a tab: this needs Herdr, herdr-app, cmux, or Ghostty on macOS (HERDR_ENV=%s HC_TERMINAL_ID=%s CMUX_SURFACE_ID=%s TERM_PROGRAM=%s)",
-		shown(env.get("HERDR_ENV")), shown(env.get("HC_TERMINAL_ID")), shown(env.get("CMUX_SURFACE_ID")), shown(env.get("TERM_PROGRAM")),
+		"no terminal that can open a tab: this needs Herdr, cmux, herdr-app, or Ghostty on macOS (HERDR_ENV=%s CMUX_SURFACE_ID=%s HC_TERMINAL_ID=%s TERM_PROGRAM=%s)",
+		shown(env.get("HERDR_ENV")), shown(env.get("CMUX_SURFACE_ID")), shown(env.get("HC_TERMINAL_ID")), shown(env.get("TERM_PROGRAM")),
 	)
 }
 

@@ -72,22 +72,72 @@ func TestThePeekWaitsForTheWindowToHearOfTheTerminal(t *testing.T) {
 	})
 }
 
-func TestAPeekThatNeverWorksNamesTheTerminalThatRunsTheSession(t *testing.T) {
-	window := newSlowWindow(herdrAppTries)
-	_, err := open(t, window.run, inHerdrApp(), resumeLabel, resumeCommand)
-	want := `herdr-app could not show terminal t7, which runs the session; run hc attach t7: no running terminal "t7"`
-	if err == nil || err.Error() != want {
-		t.Errorf("error = %v, want %q", err, want)
+func TestAPeekThatNeverWorksSaysTheSessionRunsAndHowToAttach(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		window := newSlowWindow(1000)
+		began := time.Now()
+		_, err := Open(context.Background(), window.run, inHerdrApp(), resumeLabel, resumeCommand)
+		var hidden *NotShown
+		if !errors.As(err, &hidden) || hidden.Address != "t7" {
+			t.Fatalf("error = %v, want the terminal that runs the session", err)
+		}
+		want := `the session runs in t7 (hc attach t7), but herdr-app did not show it: no running terminal "t7"`
+		if err.Error() != want {
+			t.Errorf("error = %q, want %q", err, want)
+		}
+		if waited := time.Since(began); waited != herdrAppWait {
+			t.Errorf("Open gave up after %v, want %v", waited, herdrAppWait)
+		}
+	})
+}
+
+func TestTheDeadlineStopsAPeekThatHangs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hanging := func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			if name != "herdr-app" {
+				return answering().run(ctx, name, args...)
+			}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		began := time.Now()
+		_, err := Open(context.Background(), hanging, inHerdrApp(), resumeLabel, resumeCommand)
+		if waited := time.Since(began); waited != herdrAppWait {
+			t.Errorf("Open gave up after %v, want %v", waited, herdrAppWait)
+		}
+		var hidden *NotShown
+		if !errors.As(err, &hidden) {
+			t.Errorf("error = %v, want the terminal that runs the session", err)
+		}
+	})
+}
+
+func TestASessionHerdrAppDidNotShowIsOpenedWithHowToAttach(t *testing.T) {
+	cases := []struct {
+		name  string
+		kind  Kind
+		err   error
+		where string
+		fails bool
+	}{
+		{"a peek", HerdrApp, nil, "a Herdr peek", false},
+		{"a terminal herdr-app did not show", HerdrApp, &NotShown{Address: "t7", Err: errBoom}, "terminal t7; hc attach t7", false},
+		{"a failure", Cmux, errBoom, "a new cmux tab", true},
 	}
-	if got := len(window.steps()); got != 1+herdrAppTries {
-		t.Errorf("Open ran %d calls, want hc run and %d peeks", got, herdrAppTries)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			where, err := Opened(c.kind, c.err)
+			if where != c.where || (err != nil) != c.fails {
+				t.Errorf("Opened = %q, %v; want %q and failed %v", where, err, c.where, c.fails)
+			}
+		})
 	}
 }
 
 func TestACancelledOpenStopsPeeking(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
-		window := newSlowWindow(herdrAppTries)
+		window := newSlowWindow(1000)
 		go func() {
 			time.Sleep(herdrAppPoll / 2)
 			cancel()

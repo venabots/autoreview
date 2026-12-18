@@ -29,7 +29,7 @@ func TestDetectPicksTheTerminalInV1Order(t *testing.T) {
 		{"an empty environment is none", "darwin", nil, nil, None},
 		{"herdr-app wins over the Ghostty it draws with", "darwin", []string{"hc", "herdr-app"}, map[string]string{"HC_TERMINAL_ID": "t1", "TERM_PROGRAM": "ghostty"}, HerdrApp},
 		{"Herdr wins over herdr-app", "darwin", []string{"herdr", "hc", "herdr-app"}, map[string]string{"HERDR_ENV": "1", "HC_TERMINAL_ID": "t1"}, Herdr},
-		{"herdr-app wins over cmux", "darwin", []string{"cmux", "hc", "herdr-app"}, map[string]string{"CMUX_SURFACE_ID": "surface:1", "HC_TERMINAL_ID": "t1"}, HerdrApp},
+		{"cmux wins over an hc terminal it was started from", "darwin", []string{"cmux", "hc", "herdr-app"}, map[string]string{"CMUX_SURFACE_ID": "surface:1", "HC_TERMINAL_ID": "t1"}, Cmux},
 		{"herdr-app needs hc", "darwin", []string{"herdr-app"}, map[string]string{"HC_TERMINAL_ID": "t1"}, None},
 		{"herdr-app needs its program", "darwin", []string{"hc"}, map[string]string{"HC_TERMINAL_ID": "t1"}, None},
 		{"an hc terminal is found on Linux too", "linux", []string{"hc", "herdr-app"}, map[string]string{"HC_TERMINAL_ID": "t1"}, HerdrApp},
@@ -116,14 +116,14 @@ func TestWithNoTerminalOpenRunsNothingAndSaysWhy(t *testing.T) {
 			envOf("darwin", []string{"herdr", "cmux"}, map[string]string{"TERM_PROGRAM": "Apple_Terminal"}),
 			[]string{
 				"no terminal that can open a tab",
-				"Herdr, herdr-app, cmux, or Ghostty on macOS",
-				"HERDR_ENV=<unset> HC_TERMINAL_ID=<unset> CMUX_SURFACE_ID=<unset> TERM_PROGRAM=Apple_Terminal",
+				"Herdr, cmux, herdr-app, or Ghostty on macOS",
+				"HERDR_ENV=<unset> CMUX_SURFACE_ID=<unset> HC_TERMINAL_ID=<unset> TERM_PROGRAM=Apple_Terminal",
 			},
 		},
 		{
 			"a variable with no program behind it is shown",
 			envOf("linux", nil, map[string]string{"HERDR_ENV": "1", "HC_TERMINAL_ID": "t3", "CMUX_SURFACE_ID": "surface:4"}),
-			[]string{"Herdr, herdr-app, cmux, or Ghostty on macOS", "HERDR_ENV=1 HC_TERMINAL_ID=t3 CMUX_SURFACE_ID=surface:4 TERM_PROGRAM=<unset>"},
+			[]string{"Herdr, cmux, herdr-app, or Ghostty on macOS", "HERDR_ENV=1 CMUX_SURFACE_ID=surface:4 HC_TERMINAL_ID=t3 TERM_PROGRAM=<unset>"},
 		},
 		{
 			"Ghostty off macOS is told that it is macOS only",

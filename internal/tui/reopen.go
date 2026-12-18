@@ -42,7 +42,7 @@ func (m Model) reopened() (Model, []tea.Cmd) {
 		case job.ReopenError != "":
 			m = m.flashed(fmt.Sprintf("not resuming PR #%d's task: %s", w.pr, sanitize.Line(job.ReopenError)))
 		default:
-			m = m.flashed(fmt.Sprintf("made PR #%d's worktree again; opening its task in a new tab", w.pr))
+			m = m.flashed(fmt.Sprintf("made PR #%d's worktree again; opening its task", w.pr))
 			cmds = append(cmds, m.openTab(w.pr, "task", m.taskCommand(job)))
 		}
 	}
