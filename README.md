@@ -100,9 +100,14 @@ for each head, and reviews the PR Dependabot pushes next.
 | `R`   | Review the selected PR now, whatever holds it           |
 | `x x` | Stop the selected review or fix. The first `x` asks     |
 | `f`   | Fix another author's PR once after confirmation         |
-| `r`   | Reopen a finished review in a new terminal tab          |
+| `r`   | Reopen the PR's last review in a new terminal tab       |
 | `F`   | Type what the reviewers look at in this run (the focus) |
 | `w`   | Stop or start watching for new work                     |
+
+`r` reopens the review from this run. For a PR that this run did not
+review, `r` finds the last review from an earlier run in the ledger. It
+opens that session only if the review ran in this checkout, with claude,
+and no other process has the session open.
 
 On Review, press `f` to check the author and branch. Press `f` again
 to run `babysit-pr` once. It can push changes and answer review comments.

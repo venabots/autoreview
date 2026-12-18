@@ -62,6 +62,11 @@ type harness struct {
 	tabErr error
 	copied []string
 	cpErr  error
+	// earlier is the session EarlierSession finds, or "" for none, and
+	// sought is each PR it was asked about.
+	earlier    string
+	earlierErr error
+	sought     []int
 }
 
 func newModel(t *testing.T, w, h int) (Model, *harness) {
@@ -77,6 +82,10 @@ func newModel(t *testing.T, w, h int) (Model, *harness) {
 			return "cmux", hs.tabErr
 		},
 		ResumeCommand: func(dir, reopen string) string { return "cd " + dir + " && " + reopen },
+		EarlierSession: func(_ context.Context, pr int) (string, error) {
+			hs.sought = append(hs.sought, pr)
+			return hs.earlier, hs.earlierErr
+		},
 		Copy: func(_ context.Context, text string) error {
 			hs.copied = append(hs.copied, text)
 			return hs.cpErr

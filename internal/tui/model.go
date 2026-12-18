@@ -36,6 +36,11 @@ type Actions struct {
 	OpenTab func(ctx context.Context, label, command string) (where string, err error)
 	// ResumeCommand writes the command line that reopens a review in dir.
 	ResumeCommand func(dir, reopen string) string
+	// EarlierSession finds the session of PR pr's last review in this
+	// checkout, from a run before this one, or says why there is none. It
+	// reads files and the process table, so the view calls it off the
+	// update loop.
+	EarlierSession func(ctx context.Context, pr int) (string, error)
 	// Transcript finds the transcript of a session, for the activity of a
 	// review that is running.
 	Transcript func(id string) (string, bool)
@@ -163,7 +168,7 @@ type copiedMsg struct{ err error }
 
 type resumedMsg struct {
 	pr int
-	// what is "review" or "task".
+	// what is "review", "last review" or "task".
 	what  string
 	where string
 	err   error

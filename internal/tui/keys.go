@@ -122,7 +122,7 @@ var helpLines = []keyHelp{
 	{"a", "Maintain: autofix the selected PR: fix it again each time it changes; an approved PR gets only its conflicts fixed"},
 	{"A", "Maintain: autofix all your PRs, and any you open later, but not Dependabot's; on when the view opens, A again turns it off"},
 	{"d", "Maintain: show Dependabot's PRs too. Press d again to hide them."},
-	{"r", "resume the selected review, or your PR's last task, in a new terminal tab"},
+	{"r", "resume the selected PR's last review, or your PR's last task, in a new terminal tab"},
 	{"o", "open the selected PR in the browser"},
 	{"x x", "stop the selected review or task; the first x asks"},
 	{"w", "start or stop watching for new work"},

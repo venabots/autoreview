@@ -220,8 +220,8 @@ func git(ctx context.Context, args ...string) ([]byte, error) {
 }
 
 // actions is what the view can do outside itself: open a PR in the
-// browser, reopen a review in a new terminal tab, and open the settings
-// file in the person's editor.
+// browser, find and reopen a review in a new terminal tab, and open the
+// settings file in the person's editor.
 func actions(rc repo.Context) tui.Actions {
 	return tui.Actions{
 		Open: func(ctx context.Context, pr int) error {
@@ -234,8 +234,9 @@ func actions(rc repo.Context) tui.Actions {
 			kind, err := term.Open(ctx, term.Exec, term.OSEnv(), label, command)
 			return kind.Name(), err
 		},
-		ResumeCommand: term.ResumeCommand,
-		Transcript:    session.StoreIn(session.ConfigDir(os.Getenv)).Transcript,
+		ResumeCommand:  term.ResumeCommand,
+		EarlierSession: earlierSession(rc, os.Getenv, session.InUse),
+		Transcript:     session.StoreIn(session.ConfigDir(os.Getenv)).Transcript,
 		Copy: func(ctx context.Context, text string) error {
 			return clipboard.Copy(ctx, exec.LookPath, os.Getenv, clipboard.Exec, text)
 		},

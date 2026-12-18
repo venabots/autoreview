@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/venabots/autoreview/internal/engine"
+	"github.com/venabots/autoreview/internal/review"
 	"github.com/venabots/autoreview/internal/sanitize"
 	"github.com/venabots/autoreview/internal/task"
 	"github.com/venabots/autoreview/internal/words"
@@ -253,13 +254,36 @@ func (m Model) resuming() (tea.Model, tea.Cmd) {
 	switch {
 	case row.running():
 		return m.flashed(fmt.Sprintf("PR #%d is being reviewed; resume it when the review ends", row.pr)), nil
+	case row.job == nil:
+		return m.flashed(fmt.Sprintf("looking for PR #%d's last review session", row.pr)), m.resumeEarlier(row.pr)
 	case !finished:
-		return m.flashed(fmt.Sprintf("PR #%d has no finished review to resume", row.pr)), nil
+		return m.flashed(fmt.Sprintf("PR #%d waits for its review; resume it when the review ends", row.pr)), nil
 	case job.Session == "":
 		return m.flashed(fmt.Sprintf("PR #%d's review has no session to resume", row.pr)), nil
 	}
 	command := m.act.ResumeCommand(m.snap.Repo.Root, job.Orchestrator.ReopenCommand(job.Session))
 	return m.flashed(fmt.Sprintf("opening PR #%d's review in a new tab", row.pr)), m.openTab(row.pr, "review", command)
+}
+
+// resumeEarlier opens the session of the PR's last review from a run
+// before this one. The search reads the ledger and the process table, so
+// it runs off the update loop with the tab launch.
+//
+// Only claude sessions are found, so the command is claude's whatever this
+// run reviews with.
+func (m Model) resumeEarlier(pr int) tea.Cmd {
+	find, openTab, resume, root := m.act.EarlierSession, m.act.OpenTab, m.act.ResumeCommand, m.snap.Repo.Root
+	const what = "last review"
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
+		defer cancel()
+		id, err := find(ctx, pr)
+		if err != nil {
+			return resumedMsg{pr: pr, what: what, err: err}
+		}
+		where, err := openTab(ctx, resumeLabel(pr), resume(root, review.Claude().ReopenCommand(id)))
+		return resumedMsg{pr: pr, what: what, where: where, err: err}
+	}
 }
 
 func resumedText(msg resumedMsg) string {
