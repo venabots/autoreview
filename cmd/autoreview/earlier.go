@@ -12,22 +12,24 @@ import (
 // earlierSession finds the session of a PR's last review in this checkout,
 // for r on a PR this run has not reviewed.
 //
-// The ledger holds the session of every review. The PR's derived id comes
-// last: it holds only the first review of the PR, because a later one that
-// was not asked to continue runs in a session claude names. A review run
-// with the ledger off is found by that id alone.
-func earlierSession(rc repo.Context, env func(string) string, inUse func(context.Context, string) bool) func(context.Context, int) (string, error) {
+// The ledger has each review, with its session when it has one and the
+// time it ended, so it comes first. The PR's derived id comes last: it finds a review from a run with
+// the ledger off.
+func earlierSession(rc repo.Context, env func(string) string, inUse func(context.Context, string) bool) func(context.Context, int) (string, bool, error) {
 	store := session.StoreIn(session.ConfigDir(env))
-	return func(ctx context.Context, pr int) (string, error) {
+	return func(ctx context.Context, pr int) (string, bool, error) {
 		records, err := ledgerRecords(env)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
-		ids := append(ledger.Sessions(records, rc.Slug(), pr), session.ID(rc.Root, rc.Owner, rc.Name, pr))
-		return session.Earlier(ids, pr, session.Probe{
-			Exists: func(id string) bool { return store.MadeIn(id, rc.Root) },
+		recorded := ledger.Sessions(records, rc.Slug(), pr)
+		derived := session.ID(rc.Root, rc.Owner, rc.Name, pr)
+		madeHere := func(id string) bool { return store.MadeIn(id, rc.Root) }
+		found, err := session.Earlier(recorded, derived, pr, madeHere, session.Probe{
+			Exists: store.Exists,
 			InUse:  func(id string) bool { return inUse(ctx, id) },
 		})
+		return found.ID, found.Older, err
 	}
 }
 

@@ -106,8 +106,10 @@ for each head, and reviews the PR Dependabot pushes next.
 
 `r` reopens the review from this run. For a PR that this run did not
 review, `r` finds the last review from an earlier run in the ledger. It
-opens that session only if the review ran in this checkout, with claude,
-and no other process has the session open.
+opens the newest review that ran in this checkout with claude. If a newer
+review ran with codex or in another checkout, the message says that the
+review it opened is older. If another process has the session open, `r`
+opens nothing.
 
 On Review, press `f` to check the author and branch. Press `f` again
 to run `babysit-pr` once. It can push changes and answer review comments.

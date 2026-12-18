@@ -28,9 +28,11 @@ func TestSessionsAreThePRsReviewSessionsNewestFirst(t *testing.T) {
 		{Source: "autoreview", Session: to("no repo or PR"), At: 600},
 	}
 	before := slices.Clone(records)
+	records = append(records, reviewOf("acme/widgets", 9, "same second, written later", 300))
+	before = append(before, records[len(records)-1])
 
 	got := ledger.Sessions(records, "acme/widgets", 9)
-	if want := []string{"third", "second", "first"}; !slices.Equal(got, want) {
+	if want := []string{"", "", "same second, written later", "third", "second", "first"}; !slices.Equal(got, want) {
 		t.Errorf("Sessions = %q, want %q", got, want)
 	}
 	if !slices.EqualFunc(records, before, func(a, b ledger.Record) bool { return a.At == b.At }) {

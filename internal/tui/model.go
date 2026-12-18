@@ -37,10 +37,10 @@ type Actions struct {
 	// ResumeCommand writes the command line that reopens a review in dir.
 	ResumeCommand func(dir, reopen string) string
 	// EarlierSession finds the session of PR pr's last review in this
-	// checkout, from a run before this one, or says why there is none. It
-	// reads files and the process table, so the view calls it off the
-	// update loop.
-	EarlierSession func(ctx context.Context, pr int) (string, error)
+	// checkout, from a run before this one, or says why there is none.
+	// older says a newer review exists that cannot be resumed here. It reads
+	// files and the process table, so the view calls it off the update loop.
+	EarlierSession func(ctx context.Context, pr int) (id string, older bool, err error)
 	// Transcript finds the transcript of a session, for the activity of a
 	// review that is running.
 	Transcript func(id string) (string, bool)
@@ -130,6 +130,8 @@ type Model struct {
 	// reopens is the removed worktrees r asked to make again, whose tab
 	// opens when the engine says each is back.
 	reopens []reopenWait
+	// seeking is the PRs whose last review r looks for or just opened.
+	seeking []seek
 	// dark is true on a dark terminal. It picks the colors of a rendered
 	// review.
 	dark bool
@@ -168,10 +170,13 @@ type copiedMsg struct{ err error }
 
 type resumedMsg struct {
 	pr int
-	// what is "review", "last review" or "task".
+	// what is "review", "last review", "older review" or "task".
 	what  string
 	where string
 	err   error
+	// earlier is a review from a run before this one. older says a newer
+	// review of the PR cannot be resumed here.
+	earlier, older bool
 }
 
 // Init starts what the view waits on: the engine's next change, the clock,

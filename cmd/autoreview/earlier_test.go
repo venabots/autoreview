@@ -59,7 +59,7 @@ func (w earlierWorld) recorded(t *testing.T, id string, finished int64) {
 	}
 }
 
-func (w earlierWorld) find(t *testing.T, open ...string) (string, string) {
+func (w earlierWorld) find(t *testing.T, open ...string) (string, bool, string) {
 	t.Helper()
 	inUse := func(_ context.Context, id string) bool {
 		for _, o := range open {
@@ -69,11 +69,11 @@ func (w earlierWorld) find(t *testing.T, open ...string) (string, string) {
 		}
 		return false
 	}
-	id, err := earlierSession(w.rc, func(k string) string { return w.env[k] }, inUse)(context.Background(), 7)
+	id, older, err := earlierSession(w.rc, func(k string) string { return w.env[k] }, inUse)(context.Background(), 7)
 	if err != nil {
-		return id, err.Error()
+		return id, older, err.Error()
 	}
-	return id, ""
+	return id, older, ""
 }
 
 func TestTheLastReviewInTheLedgerIsResumedBeforeTheDerivedSession(t *testing.T) {
@@ -85,8 +85,8 @@ func TestTheLastReviewInTheLedgerIsResumedBeforeTheDerivedSession(t *testing.T) 
 	w.recorded(t, lastReview, 2000)
 	w.recorded(t, firstReview, 1000)
 
-	if id, why := w.find(t); id != lastReview || why != "" {
-		t.Errorf("found %q, %q; want the last review's session", id, why)
+	if id, older, why := w.find(t); id != lastReview || older || why != "" {
+		t.Errorf("found %q, %v, %q; want the last review's session", id, older, why)
 	}
 }
 
@@ -96,8 +96,8 @@ func TestTheDerivedSessionIsResumedWhenTheLedgerHasNone(t *testing.T) {
 	w.transcript(t, derived, w.rc.Root)
 	w.env["AUTOREVIEW_LEDGER"] = "off"
 
-	if id, why := w.find(t); id != derived || why != "" {
-		t.Errorf("found %q, %q; want the derived session", id, why)
+	if id, older, why := w.find(t); id != derived || older || why != "" {
+		t.Errorf("found %q, %v, %q; want the derived session", id, older, why)
 	}
 }
 
@@ -106,7 +106,8 @@ func TestASessionOfAnotherCheckoutIsNotResumedHere(t *testing.T) {
 	w.transcript(t, lastReview, "/src/widgets.other")
 	w.recorded(t, lastReview, 2000)
 
-	if id, why := w.find(t); id != "" || why != "no review of PR #7 left a session in this checkout" {
+	want := "no review of PR #7 left a claude session in this checkout"
+	if id, _, why := w.find(t); id != "" || why != want {
 		t.Errorf("found %q, %q; want nothing", id, why)
 	}
 }
@@ -118,7 +119,18 @@ func TestAnOpenLastReviewIsSaidAndAnOlderOneIsNotOffered(t *testing.T) {
 	w.recorded(t, firstReview, 1000)
 	w.recorded(t, lastReview, 2000)
 
-	if id, why := w.find(t, lastReview); id != "" || why != "PR #7's last review session is open in another tab or process" {
+	if id, _, why := w.find(t, lastReview); id != "" || why != "PR #7's review session is open in another tab or process" {
 		t.Errorf("found %q, %q; want the open session said", id, why)
+	}
+}
+
+func TestAnOlderReviewIsResumedWhenTheLastHasNoClaudeSessionAndSaysSo(t *testing.T) {
+	w := newEarlierWorld(t)
+	w.transcript(t, firstReview, w.rc.Root)
+	w.recorded(t, firstReview, 1000)
+	w.recorded(t, lastReview, 2000)
+
+	if id, older, why := w.find(t); id != firstReview || !older || why != "" {
+		t.Errorf("found %q, %v, %q; want the older review, said to be older", id, older, why)
 	}
 }
