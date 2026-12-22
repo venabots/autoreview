@@ -149,7 +149,10 @@ func Send(ctx context.Context, path string, request Request) (Reply, error) {
 		return Reply{}, err
 	}
 	defer func() { _ = conn.Close() }()
-	_ = conn.SetDeadline(time.Now().Add(answerWithin))
+	// The deadline ends the wait for an answer, and so does an interrupt.
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	request.Until, _ = ctx.Deadline()
 	if err := json.NewEncoder(conn).Encode(request); err != nil {
 		return Reply{}, err
 	}

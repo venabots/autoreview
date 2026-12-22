@@ -5,12 +5,14 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/venabots/autoreview/internal/babysit"
 	"github.com/venabots/autoreview/internal/mine"
+	"github.com/venabots/autoreview/internal/prs"
 	"github.com/venabots/autoreview/internal/task"
 	"github.com/venabots/autoreview/internal/worktree"
 )
@@ -199,6 +201,8 @@ func TestARunWithNoWorktreesRefusesAFixAndAutofix(t *testing.T) {
 		for _, c := range []Command{FixMine{PR: 4}, Babysit{Change: babysit.All(true)}} {
 			wantAnswer(t, ask(t, b, c), false, "only a run with the view open fixes your PRs")
 		}
+		wantAnswer(t, ask(t, b, Babysit{Change: babysit.One(4, true)}), true,
+			"autofix is no longer turned off for PR #4; this run has no view, so it fixes nothing")
 		ended(b)
 	})
 }
@@ -295,5 +299,66 @@ func TestARunOfOnePassRefusesASecondReviewItWouldNotReach(t *testing.T) {
 		wantAnswer(t, ask(t, b, ReviewNow{PR: 9}), false, "PR #9 was reviewed in this pass, and the run ends after it")
 		b.reviewer.finish(t, 8, 0, answer(8, "approve"))
 		<-b.results
+	})
+}
+
+func TestAPRTurnedOffWhereTheRunCannotHearIsLeftAloneAtTheNextLook(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, off := &mineList{}, atomic.Bool{}
+		b := newBench(t, held(setup{edit: autofixedEvery, deps: func(d *Deps) {
+			m.deps(&trees{})(d)
+			d.AutofixOff = func() ([]int, error) {
+				if off.Load() {
+					return []int{4}, nil
+				}
+				return nil, nil
+			}
+		}}))
+		off.Store(true)
+		m.set(own(4))
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if got := b.reviewer.started(); len(got) != 0 {
+			t.Errorf("started %v, want PR #4 left alone", got)
+		}
+		ended(b)
+	})
+}
+
+func TestAReviewAskedForWhileARunOfOnePassWaitsForChecksIsRefused(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := newGithub(9, 8)
+		g.set(8, func(p *prs.PR) { p.CI = prs.CIPending })
+		b := newBench(t, setup{list: g.list, jobs: 2, edit: func(c *Config) { c.CIWait = time.Hour }})
+		wantAnswer(t, ask(t, b, ReviewNow{PR: 8}), false, "the run waits for checks, and then reviews every PR that is ready")
+		b.eng.Do(Quit{})
+		<-b.results
+	})
+}
+
+func TestAStoppedFixHoldsItsPRWhileItsWorktreeIsBeingMade(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &mineList{}
+		m.set(own(4))
+		made := make(chan struct{})
+		slow := func(d *Deps) {
+			m.deps(&trees{})(d)
+			prepare := d.Prepare
+			d.Prepare = func(ctx context.Context, r task.Request) (worktree.Prepared, error) {
+				<-made
+				return prepare(context.WithoutCancel(ctx), r)
+			}
+		}
+		b := newBench(t, held(setup{deps: slow, edit: autofixedEvery}))
+		ask(t, b, StopJob{PR: 4})
+		if got := ask(t, b, FixMine{PR: 4}); got.Done {
+			t.Errorf("answer = %+v, want the PR still busy", got)
+		}
+		close(made)
+		synctest.Wait()
+		if s := b.eng.Snapshot(); len(s.Tasks) != 0 || len(b.reviewer.started()) != 0 {
+			t.Errorf("tasks %+v, started %v; want the stopped fix gone", s.Tasks, b.reviewer.started())
+		}
+		ended(b)
 	})
 }

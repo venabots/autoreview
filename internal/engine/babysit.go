@@ -95,6 +95,19 @@ func babysatWhat(c babysit.Change) string {
 	return fmt.Sprintf("PR #%d", c.PR)
 }
 
+func (e *Engine) withAutofixOff(r run) run {
+	if e.deps.AutofixOff == nil {
+		return r
+	}
+	off, err := e.deps.AutofixOff()
+	if err != nil {
+		e.journal(Noted{Text: "could not read which PRs have autofix off: " + sanitize.Line(err.Error())})
+		return r
+	}
+	r.snap.Babysit = r.snap.Babysit.Without(off)
+	return r
+}
+
 // babysitLook starts a fix on each babysat PR that changed and needs work.
 // A PR that is approved gets only the fixes the setting allows, and the log
 // says so once: a babysat PR with a red build that nothing fixes would otherwise
@@ -106,6 +119,7 @@ func (e *Engine) babysitLook(w workers, r run) run {
 		return r
 	}
 	busy := r.currentJobs().busyForMaintenance(r.looked, r.deferAutofix)
+	r = e.withAutofixOff(r)
 	before := r.snap.Babysit
 	rules := babysit.Rules{Cap: cmp.Or(e.cfg.AutofixCap, babysit.MaxStreak), OnApproved: e.cfg.AutofixApproved}
 	next, due := before.Look(r.looked, busy, rules)

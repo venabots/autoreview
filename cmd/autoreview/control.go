@@ -75,8 +75,9 @@ func newController(ctx context.Context) (controller, error) {
 //
 // Autofix off is written down before the open runs are looked for: a view
 // that opens in between reads it. A failed write still asks them, because
-// the fix that runs now is what the person wants stopped. Autofix on is
-// taken back only when no run refused it.
+// the fix that runs now is what the person wants stopped. For autofix on, a
+// run that takes it writes that down itself, in the order it takes commands:
+// a write from here could undo an off that came later.
 func (c controller) command(ctx context.Context, request control.Request, stdout, stderr io.Writer) int {
 	kept := request.Do == control.Autofix && request.PR != 0
 	var saveErr error
@@ -88,7 +89,7 @@ func (c controller) command(ctx context.Context, request control.Request, stdout
 		say(stderr, "error: %s\n", sanitize.Line(err.Error()))
 		return engine.ExitFailed
 	}
-	if kept && request.On && (got.done || !got.reached) {
+	if kept && request.On && !got.reached {
 		saveErr = c.store.Set(request.PR, false)
 	}
 	for _, note := range got.did {

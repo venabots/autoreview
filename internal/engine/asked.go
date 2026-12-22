@@ -88,10 +88,16 @@ func (e *Engine) askedAutofix(w workers, r run, c babysit.Change) (run, bool) {
 		r, done := e.setBabysit(w, r, c)
 		return e.stopAutofixes(w, r, c), done
 	}
+	if e.deps.Prepare == nil && c.Scope == babysit.ScopeOne {
+		// This run fixes nothing, but the next view reads what is kept.
+		e.journal(Noted{Text: fmt.Sprintf("autofix is no longer turned off for PR #%d; this run has no view, so it fixes nothing", c.PR)})
+		e.keepAutofix(c)
+		return r, true
+	}
 	if e.deps.Prepare == nil {
 		return e.refused(r, "only a run with the view open fixes your PRs")
 	}
-	if c.Scope == babysit.ScopeOne && !r.snap.Babysit.All() {
+	if c.Scope == babysit.ScopeOne {
 		if _, why := findMine(r.snap.MineLooked, r.looked, c.PR); why != "" {
 			return e.refused(r, why)
 		}
@@ -156,6 +162,9 @@ func (e *Engine) askedReview(w workers, r run, pr int) (run, bool) {
 		return e.refused(r, fmt.Sprintf("PR #%d waits for the fix on its branch to end", pr))
 	case i >= 0 && !r.jobs[i].view.State.Settled() && r.jobs[i].view.State != JobQueued:
 		return e.refused(r, fmt.Sprintf("PR #%d is being reviewed already", pr))
+	case r.snap.Phase == Idle && e.cfg.Loop == LoopNone && !e.cfg.HoldOpen:
+		// A pass for this PR alone would be the run's one pass.
+		return e.refused(r, "the run waits for checks, and then reviews every PR that is ready")
 	case i >= 0 && r.jobs[i].view.State.Settled() && r.snap.Phase == Reviewing && e.cfg.Loop == LoopNone && !e.cfg.HoldOpen:
 		return e.refused(r, fmt.Sprintf("PR #%d was reviewed in this pass, and the run ends after it", pr))
 	}

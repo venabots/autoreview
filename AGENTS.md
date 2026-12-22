@@ -43,8 +43,8 @@ golangci-lint fmt                         # gofmt and goimports
   an `engine.Asked`, which answers. A socket's path must stay under about 100
   bytes, so a test puts `$XDG_STATE_HOME` in a short directory under `/tmp`.
 - A review's monitor goroutine reads files and asks GitHub. The engine's own
-  goroutine does neither, except for the ledger append, the file
-  that keeps autofix off for a PR (`internal/autofixoff`), and staging the
+  goroutine does neither, except for the ledger append, the files
+  that keep autofix off for a PR (`internal/autofixoff`), and staging the
   skills again before a review starts.
 - The ledger holds records that v1 wrote, and a machine may still run v1. `internal/ledger`
   writes v1's bytes exactly: call `Record.MarshalJSON()`, never

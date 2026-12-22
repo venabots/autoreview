@@ -65,9 +65,8 @@ type taskJob struct {
 	job
 	request task.Request
 	tree    worktree.Prepared
-	// dropped is set for a task that was stopped, or whose run ended, while
-	// its worktree was being made. The worktree is removed as soon as it is
-	// made.
+	// dropped is set for a task whose run ended while its worktree was
+	// being made. The worktree is removed as soon as it is made.
 	dropped bool
 }
 
@@ -157,14 +156,14 @@ func (e *Engine) taskReady(w workers, r run, in taskReady) run {
 		return e.takeoverReady(w, r, i, in)
 	}
 	switch {
-	case t.dropped && errors.Is(in.err, context.Canceled):
+	case (t.dropped || t.stopped) && errors.Is(in.err, context.Canceled):
 		return withoutTask(r, i)
 	case in.err != nil:
 		why := fmt.Sprintf("not %s PR #%d: %s", t.request.Kind.Doing(), t.view.PR, sanitize.Line(in.err.Error()))
 		e.journal(Noted{Text: why})
 		r.snap.NotStarted = withNote(r.snap.NotStarted, t.view.PR, why)
 		return taskEnded(withoutTask(r, i), t.view.PR)
-	case t.dropped && r.snap.Phase != Stopping:
+	case t.stopped && !t.dropped && r.snap.Phase != Stopping:
 		t.tree = in.tree
 		return e.cleanUnstartedTask(w, r, i, t)
 	case t.dropped || r.snap.Phase == Stopping:

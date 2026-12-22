@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // shortDir is a directory whose path leaves room for a socket's name.
@@ -57,7 +58,7 @@ func TestARequestReachesTheRunOfItsRepositoryAndBringsBackTheAnswer(t *testing.T
 	if want := (Reply{Done: true, Notes: []string{"stopped"}}); err != nil || !reflect.DeepEqual(reply, want) {
 		t.Errorf("reply %+v, %v; want %+v", reply, err, want)
 	}
-	if got := <-asked; got != (Request{Do: Stop, PR: 4}) {
+	if got := <-asked; got.Do != Stop || got.PR != 4 || got.Until.IsZero() {
 		t.Errorf("the run was asked %+v", got)
 	}
 	if err := server.Close(); err != nil {
@@ -99,5 +100,24 @@ func TestASocketNobodyListensOnIsARunThatEnded(t *testing.T) {
 	_ = listener.Close()
 	if _, err := Send(context.Background(), path, Request{Do: Stop, PR: 4}); !errors.Is(err, ErrGone) {
 		t.Errorf("err = %v, want ErrGone", err)
+	}
+}
+
+func TestAnInterruptEndsTheWaitForAnAnswer(t *testing.T) {
+	dir := shortDir(t)
+	release := make(chan struct{})
+	server, err := Listen(dir, "acme/widgets", func(Request) Reply {
+		<-release
+		return Reply{}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { close(release); _ = server.Close() })
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	started := time.Now()
+	if _, err := Send(ctx, runs(t, dir, "acme/widgets")[0], Request{Do: Stop, PR: 4}); err == nil || time.Since(started) > answerWithin/2 {
+		t.Errorf("err = %v after %s, want an error at once", err, time.Since(started))
 	}
 }

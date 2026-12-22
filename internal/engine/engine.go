@@ -147,11 +147,15 @@ type Deps struct {
 	// Record keeps a finished review in the ledger. It is nil when the
 	// ledger is off. It and Restage run on the engine's goroutine: they
 	// are, with KeepAutofix, the writes to files that the goroutine makes
-	// itself.
+	// itself. AutofixOff is its one read.
 	Record func(Finished) error
 	// KeepAutofix remembers for later runs that autofix is off for a PR, or
 	// that it is on again. It may be nil.
 	KeepAutofix func(pr int, off bool) error
+	// AutofixOff reads those PRs again at each look, so a run hears of one
+	// that was turned off where its socket could not be reached, or in
+	// another view. It may be nil.
+	AutofixOff func() ([]int, error)
 	// Prepare makes the worktree a task runs in, and Finish gives it back
 	// or says why it is kept. Pushed reads whether a PR's head moved from a
 	// commit. TaskRefusal says why a kind of task cannot run, or is empty.

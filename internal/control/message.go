@@ -8,7 +8,8 @@
 // One connection carries one Request and one Reply, each a line of JSON.
 package control
 
-// Do is what a request asks for.
+import "time"
+
 type Do string
 
 const (
@@ -27,6 +28,8 @@ type Request struct {
 	PR int `json:"pr,omitempty"`
 	// On is read for autofix only.
 	On bool `json:"on,omitempty"`
+	// Until is when the caller stops waiting. Send sets it.
+	Until time.Time `json:"until,omitzero"`
 }
 
 // Reply is what one run answered. Done says it does what was asked. Notes
@@ -35,8 +38,8 @@ type Reply struct {
 	Done   bool     `json:"done"`
 	Notes  []string `json:"notes,omitempty"`
 	Status *Status  `json:"status,omitempty"`
-	// Silent says the run gave no answer in time, and will not carry the
-	// request out. It is not a refusal: the run may still be fixing the PR.
+	// Silent says the run gave no answer in time. It is not a refusal: the
+	// run may be at work on the request, or on the PR.
 	Silent bool `json:"silent,omitempty"`
 }
 

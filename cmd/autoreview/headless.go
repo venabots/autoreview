@@ -150,7 +150,10 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 	}
 	if store, err := autofixStore(rc); err == nil {
 		deps.KeepAutofix = store.Set
-		if config.AutofixOff, err = store.List(); err != nil {
+		deps.AutofixOff = store.List
+	}
+	if held && deps.AutofixOff != nil {
+		if config.AutofixOff, err = deps.AutofixOff(); err != nil {
 			// Autofix that forgot what it was told to leave alone would push
 			// to those PRs.
 			commands.close()

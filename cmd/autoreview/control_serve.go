@@ -46,12 +46,16 @@ func listen(rc repo.Context) (commands, error) {
 		return c, errNoStateDir
 	}
 	server, err := control.Listen(dir, rc.Slug(), func(request control.Request) control.Reply {
+		// A machine that slept can deliver a request its caller gave up on.
 		until := time.Now().Add(engineAnswers)
+		if !request.Until.IsZero() && request.Until.Before(until) {
+			until = request.Until
+		}
 		select {
 		case eng := <-c.engine:
 			c.engine <- eng
 			return handle(eng, request, until)
-		case <-time.After(engineAnswers):
+		case <-time.After(time.Until(until)):
 			return silent
 		}
 	})
@@ -59,7 +63,6 @@ func listen(rc repo.Context) (commands, error) {
 	return c, err
 }
 
-// attach gives the socket the engine that answers.
 func (c commands) attach(eng *engine.Engine) { c.engine <- eng }
 
 func (c commands) close() {

@@ -14,17 +14,15 @@ func (e *Engine) stopTask(w workers, r run, pr int) (run, bool) {
 	switch {
 	case t.view.Takeover && t.view.State == JobQueued:
 		r = withoutTask(r, i)
-	case t.view.Takeover && t.view.State == JobPreparing:
-		t.cancelPrepare()
-		t.stopped = true
-		r = withTask(r, i, t)
 	case t.view.State == JobQueued:
 		// The PR stays busy until its worktree is gone. The next task uses
 		// the same path, and this cleanup would remove it.
 		r = e.cleanUnstartedTask(w, r, i, t)
 	case t.view.State == JobPreparing:
+		// It stays live, so nothing starts on the branch before the
+		// worktree is gone.
 		t.cancelPrepare()
-		t.dropped = true
+		t.stopped = true
 		r = withTask(r, i, t)
 	case t.view.State == JobRunning:
 		t.stopped = true
