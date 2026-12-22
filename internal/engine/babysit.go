@@ -39,7 +39,7 @@ func (e *Engine) refusal(k task.Kind) string {
 	return e.Snapshot().Refusals[k]
 }
 
-// setBabysit applies a change. Turning babysitting on is refused for any
+// setBabysit applies a change, and says whether it did. Turning babysitting on is refused for any
 // reason a fix would be: every look would otherwise start a fix that is
 // refused, and say so.
 //
@@ -47,23 +47,23 @@ func (e *Engine) refusal(k task.Kind) string {
 // that needs work now does not wait a whole interval for its first fix.
 // It is the last look and not the read that follows a task: that read is
 // seconds after a push, before the checks and the merge state are known.
-func (e *Engine) setBabysit(w workers, r run, c babysit.Change) run {
+func (e *Engine) setBabysit(w workers, r run, c babysit.Change) (run, bool) {
 	if why := e.refusal(task.Fix); c.On && why != "" {
 		e.journal(Noted{Text: fmt.Sprintf("not autofixing %s: %s", babysatWhat(c), why)})
-		return r
+		return r, false
 	}
 	next, err := r.snap.Babysit.Apply(c, r.looked)
 	if err != nil {
 		e.journal(Noted{Text: sanitize.Line(err.Error())})
-		return r
+		return r, false
 	}
 	r.snap.Babysit = next
 	e.journal(Noted{Text: next.Said(c, r.looked)})
 	e.keepAutofix(c)
 	if !c.On || !r.snap.MineLooked {
-		return r
+		return r, true
 	}
-	return e.babysitLook(w, r)
+	return e.babysitLook(w, r), true
 }
 
 // keepAutofix writes down what a person said about one PR, so the next run
@@ -84,7 +84,8 @@ func (e *Engine) autofixAtStart(w workers, r run) run {
 	if !e.cfg.Autofix {
 		return r
 	}
-	return e.setBabysit(w, r, babysit.All(true))
+	r, _ = e.setBabysit(w, r, babysit.All(true))
+	return r
 }
 
 func babysatWhat(c babysit.Change) string {

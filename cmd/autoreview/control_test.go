@@ -4,9 +4,14 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/venabots/autoreview/internal/control"
+	"github.com/venabots/autoreview/internal/engine"
+	"github.com/venabots/autoreview/internal/repo"
 )
 
 // brokenBuild makes your PR one that autofix fixes as soon as it sees it.
@@ -55,8 +60,6 @@ func wantRun(t *testing.T, wantCode int, wantOut, wantErr string, args ...string
 	}
 }
 
-// The case this exists for: a session opens a PR, and the view that is open
-// takes it over.
 func TestAutofixOffFromAnotherTerminalStopsTheFixInTheView(t *testing.T) {
 	fixtures := sandbox(t)
 	brokenBuild(t, fixtures)
@@ -121,4 +124,63 @@ func TestTheStatusAsJSONHasEmptyListsAndNoNull(t *testing.T) {
 	if got.Repo == "" || got.Runs == nil || got.AutofixOff == nil {
 		t.Errorf("status = %+v, want the repository and two empty lists", got)
 	}
+}
+
+// openRun is a run that answers each request with reply, and the requests it
+// got.
+func openRun(t *testing.T, reply control.Reply) *[]control.Request {
+	t.Helper()
+	got := &[]control.Request{}
+	server, err := control.Listen(filepath.Join(os.Getenv("XDG_STATE_HOME"), "autoreview"), "acme/widgets", func(r control.Request) control.Reply {
+		*got = append(*got, r)
+		return reply
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	return got
+}
+
+func TestAutofixOffReachesTheOpenRunWhenItCannotBeSaved(t *testing.T) {
+	sandbox(t)
+	got := openRun(t, control.Reply{Done: true, Notes: []string{"autofix is off for PR #4"}})
+	// A file where the directory should be makes every save fail.
+	write(t, filepath.Join(os.Getenv("XDG_STATE_HOME"), "autoreview"), "autofix-off", "")
+	wantRun(t, 1, "autofix is off for PR #4", "could not save autofix for PR #4", "autofix", "off", "4")
+	if len(*got) != 1 {
+		t.Errorf("the open run was asked %v, want one request", *got)
+	}
+}
+
+func TestAutofixOnThatIsRefusedKeepsThePROff(t *testing.T) {
+	sandbox(t)
+	wantRun(t, 0, "autofix is off for PR #4", "", "autofix", "off", "4")
+	openRun(t, control.Reply{Notes: []string{"not now"}})
+	wantRun(t, 1, "", "error: not now", "autofix", "on", "4")
+	store, err := autofixStore(repo.Context{Owner: "acme", Name: "widgets"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if off, err := store.List(); err != nil || !slices.Equal(off, []int{4}) {
+		t.Errorf("off = %v, %v; want PR #4 still off", off, err)
+	}
+}
+
+func TestARunThatGivesNoAnswerFailsTheCommand(t *testing.T) {
+	sandbox(t)
+	openRun(t, silent)
+	wantRun(t, 1, "", "did not answer", "autofix", "off", "4")
+	wantRun(t, 1, "", "did not answer", "stop", "4")
+}
+
+func TestACommandSentWhileTheRunStartsWaitsForItsEngine(t *testing.T) {
+	sandbox(t)
+	c, err := listen(repo.Context{Owner: "acme", Name: "widgets"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.close)
+	time.AfterFunc(200*time.Millisecond, func() { c.attach(engine.New(engine.Config{}, engine.Deps{})) })
+	wantRun(t, 0, "autoreview is open for acme/widgets", "", "status")
 }

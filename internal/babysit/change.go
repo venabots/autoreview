@@ -48,9 +48,7 @@ func (e ForkError) Error() string {
 	return fmt.Sprintf("PR #%d is from a fork; its branch is not on origin, so nothing can fix it here", e.PR)
 }
 
-// Toggle is the change "b" asks for on pr. A fork is refused before anything
-// else: with all babysat, "b" on a fork would read as a stop, and turn
-// babysitting off for PRs opened later.
+// Toggle is the change "b" asks for on pr. A fork is refused.
 func (s State) Toggle(pr mine.PR) (Change, error) {
 	if pr.CrossRepo {
 		return Change{}, ForkError{PR: pr.Number}

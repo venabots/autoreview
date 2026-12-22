@@ -74,7 +74,8 @@ type Entry struct {
 	Streak int
 }
 
-// All says every PR of yours is babysat, PRs opened later included.
+// All says autofix is on for all your PRs, PRs opened later included, but
+// for the ones turned off by name. Covers answers for one PR.
 func (s State) All() bool {
 	return s.all
 }

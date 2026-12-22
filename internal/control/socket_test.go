@@ -49,9 +49,9 @@ func TestARequestReachesTheRunOfItsRepositoryAndBringsBackTheAnswer(t *testing.T
 	if len(found) != 1 {
 		t.Fatalf("found %q, want one run", found)
 	}
-	info, err := os.Stat(found[0])
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("the socket's mode is %v (%v), want it private", info.Mode(), err)
+	info, err := os.Stat(filepath.Dir(found[0]))
+	if err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("the mode of the sockets' directory is %v (%v), want it private", info.Mode(), err)
 	}
 	reply, err := Send(context.Background(), found[0], Request{Do: Stop, PR: 4})
 	if want := (Reply{Done: true, Notes: []string{"stopped"}}); err != nil || !reflect.DeepEqual(reply, want) {
@@ -74,7 +74,10 @@ func TestTheSocketOfAKilledRunIsRemoved(t *testing.T) {
 	if err := child.Run(); err != nil {
 		t.Fatal(err)
 	}
-	stale := filepath.Join(dir, prefix("acme/widgets")+strconv.Itoa(child.Process.Pid)+suffix)
+	stale := filepath.Join(socketsIn(dir), prefix("acme/widgets")+strconv.Itoa(child.Process.Pid))
+	if err := os.Mkdir(socketsIn(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(stale, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

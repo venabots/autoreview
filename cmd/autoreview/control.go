@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/venabots/autoreview/internal/autofixoff"
 	"github.com/venabots/autoreview/internal/control"
 	"github.com/venabots/autoreview/internal/engine"
 	"github.com/venabots/autoreview/internal/gh"
@@ -32,7 +33,7 @@ func runControl(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	c, err := findRuns(ctx)
+	c, err := newController(ctx)
 	if err == nil && opts.Requests[0].Do == control.Report {
 		err = c.status(ctx, opts.JSON, stdout)
 	}
@@ -49,14 +50,16 @@ func runControl(args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-// controller is one repository and the sockets of the runs open for it.
+// controller is one repository, what is saved about it, and where its open
+// runs listen.
 type controller struct {
-	repo repo.Context
-	runs []string
+	slug     string
+	stateDir string
+	store    autofixoff.Store
 }
 
-func findRuns(ctx context.Context) (controller, error) {
-	rc, err := repo.Load(ctx, gh.Exec, git)
+func newController(ctx context.Context) (controller, error) {
+	owner, name, err := repo.Named(ctx, gh.Exec)
 	if err != nil {
 		return controller{}, err
 	}
@@ -64,53 +67,73 @@ func findRuns(ctx context.Context) (controller, error) {
 	if !ok {
 		return controller{}, errNoStateDir
 	}
-	runs, err := control.Runs(dir, rc.Slug())
-	return controller{repo: rc, runs: runs}, err
+	rc := repo.Context{Owner: owner, Name: name}
+	return controller{slug: rc.Slug(), stateDir: dir, store: autofixoff.In(dir, owner, name)}, nil
 }
 
 // command carries out one request and says how it went.
+//
+// Autofix off is written down before the open runs are looked for: a view
+// that opens in between reads it. A failed write still asks them, because
+// the fix that runs now is what the person wants stopped. Autofix on is
+// taken back only when no run refused it.
 func (c controller) command(ctx context.Context, request control.Request, stdout, stderr io.Writer) int {
-	saved, err := c.remember(request)
+	kept := request.Do == control.Autofix && request.PR != 0
+	var saveErr error
+	if kept && !request.On {
+		saveErr = c.store.Set(request.PR, true)
+	}
+	got, err := c.ask(ctx, request)
 	if err != nil {
-		say(stderr, "error: could not save autofix for PR #%d: %s\n", request.PR, sanitize.Line(err.Error()))
+		say(stderr, "error: %s\n", sanitize.Line(err.Error()))
 		return engine.ExitFailed
 	}
-	got := c.ask(ctx, request)
-	switch {
-	case !got.reached && saved:
-		say(stdout, "%s\n", c.savedOnly(request))
-		return engine.ExitOK
-	case !got.reached:
-		say(stderr, "error: no autoreview is open for %s\n", c.repo.Slug())
-		return engine.ExitFailed
+	if kept && request.On && (got.done || !got.reached) {
+		saveErr = c.store.Set(request.PR, false)
 	}
 	for _, note := range got.did {
 		say(stdout, "%s\n", sanitize.Line(note))
 	}
-	if got.done && !got.failed {
-		return engine.ExitOK
+	if saveErr != nil {
+		say(stderr, "error: could not save autofix for PR #%d, so a later run will not know: %s\n", request.PR, sanitize.Line(saveErr.Error()))
 	}
-	for _, note := range got.refused {
-		say(stderr, "error: %s\n", sanitize.Line(note))
+	switch {
+	case !got.reached && !kept:
+		say(stderr, "error: no autoreview is open for %s\n", c.slug)
+		return engine.ExitFailed
+	case !got.reached && saveErr == nil:
+		say(stdout, "%s\n", c.savedOnly(request))
+	case got.reached && (!got.done || got.failed):
+		for _, note := range got.refused {
+			say(stderr, "error: %s\n", sanitize.Line(note))
+		}
+		return engine.ExitFailed
 	}
-	return engine.ExitFailed
+	if saveErr != nil {
+		return engine.ExitFailed
+	}
+	return engine.ExitOK
 }
 
 // outcome is what the open runs made of one request between them.
 type outcome struct {
 	// reached says a run was there to ask, and done that one did it. failed
-	// says one could not be asked, so it may not know.
+	// says one gave no answer, so it may still be at work on the PR.
 	reached, done, failed bool
 	did, refused          []string
 }
 
-// ask sends a request to the open runs. A fix or a review is asked of one
-// run at a time until one takes it: two views of a repository would
-// otherwise both start it. Autofix and stop go to every run.
-func (c controller) ask(ctx context.Context, request control.Request) outcome {
+// ask sends a request to the open runs. Autofix and stop go to every run. A
+// fix or a review is asked of one run at a time, until one takes it or does
+// not say: the next would otherwise start it a second time.
+func (c controller) ask(ctx context.Context, request control.Request) (outcome, error) {
+	runs, err := control.Runs(c.stateDir, c.slug)
+	if err != nil {
+		return outcome{}, err
+	}
 	once := request.Do == control.Fix || request.Do == control.Review
 	var got outcome
-	for _, run := range c.runs {
+	for _, run := range runs {
 		reply, err := control.Send(ctx, run, request)
 		if errors.Is(err, control.ErrGone) {
 			continue
@@ -119,32 +142,23 @@ func (c controller) ask(ctx context.Context, request control.Request) outcome {
 		switch {
 		case err != nil:
 			got.failed = true
-			got.refused = append(got.refused, "could not reach an open autoreview: "+err.Error())
+			got.refused = append(got.refused, unreachable(err))
 		case reply.Done:
 			got.done = true
 			got.did = append(got.did, reply.Notes...)
 		default:
+			got.failed = got.failed || reply.Silent
 			got.refused = append(got.refused, reply.Notes...)
 		}
-		if got.done && once {
+		if once && (got.done || got.failed) {
 			break
 		}
 	}
-	return got
+	return got, nil
 }
 
-// remember writes down autofix for one PR before any run is asked. A view
-// that opens between the two reads it, so the PR is never taken over in the
-// gap, and with no view open it is all there is to do.
-func (c controller) remember(request control.Request) (saved bool, err error) {
-	if request.Do != control.Autofix || request.PR == 0 {
-		return false, nil
-	}
-	store, err := autofixStore(c.repo)
-	if err != nil {
-		return false, err
-	}
-	return true, store.Set(request.PR, !request.On)
+func unreachable(err error) string {
+	return "could not reach an open autoreview: " + err.Error()
 }
 
 func (c controller) savedOnly(request control.Request) string {
@@ -152,7 +166,7 @@ func (c controller) savedOnly(request control.Request) string {
 	if request.On {
 		what = "no longer turned off for PR #%d; no autoreview is open for %s now"
 	}
-	return "autofix is " + fmt.Sprintf(what, request.PR, c.repo.Slug())
+	return "autofix is " + fmt.Sprintf(what, request.PR, c.slug)
 }
 
 // statusJSON is what `autoreview status --json` prints.
@@ -162,33 +176,38 @@ type statusJSON struct {
 	Runs       []control.Status `json:"runs"`
 }
 
+// status prints every run that answers. One that does not is an error at the
+// end, and must not hide the others.
 func (c controller) status(ctx context.Context, asJSON bool, stdout io.Writer) error {
-	store, err := autofixStore(c.repo)
+	off, err := c.store.List()
 	if err != nil {
 		return err
 	}
-	off, err := store.List()
+	sockets, err := control.Runs(c.stateDir, c.slug)
 	if err != nil {
 		return err
 	}
 	runs := []control.Status{}
-	for _, run := range c.runs {
-		reply, err := control.Send(ctx, run, control.Request{Do: control.Report})
-		if errors.Is(err, control.ErrGone) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("could not reach an open autoreview: %w", err)
-		}
-		if reply.Status != nil {
+	var failed error
+	for _, socket := range sockets {
+		reply, err := control.Send(ctx, socket, control.Request{Do: control.Report})
+		switch {
+		case errors.Is(err, control.ErrGone):
+		case err != nil:
+			failed = errors.New(unreachable(err))
+		case reply.Status == nil:
+			failed = errors.New("an open autoreview gave no status")
+		default:
 			runs = append(runs, *reply.Status)
 		}
 	}
-	if !asJSON {
-		say(stdout, "%s", control.Text(c.repo.Slug(), runs, off))
-		return nil
+	if asJSON {
+		encoder := json.NewEncoder(stdout)
+		encoder.SetIndent("", "  ")
+		return errors.Join(encoder.Encode(statusJSON{Repo: c.slug, AutofixOff: append([]int{}, off...), Runs: runs}), failed)
 	}
-	encoder := json.NewEncoder(stdout)
-	encoder.SetIndent("", "  ")
-	return encoder.Encode(statusJSON{Repo: c.repo.Slug(), AutofixOff: append([]int{}, off...), Runs: runs})
+	if len(runs) > 0 || failed == nil {
+		say(stdout, "%s", control.Text(c.slug, runs, off))
+	}
+	return failed
 }

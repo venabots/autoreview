@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/venabots/autoreview/internal/babysit"
 	"github.com/venabots/autoreview/internal/mine"
@@ -16,9 +17,14 @@ import (
 //
 // Command is a Babysit, a FixMine, a ReviewNow or a StopJob. Answer is
 // called once, on the engine's goroutine, and must not block.
+//
+// Until is when the caller stops waiting. A command the engine reaches later
+// is dropped, with no answer: the caller has been told that nothing
+// happened, and may have asked another run.
 type Asked struct {
 	Command Command
 	Answer  func(Answer)
+	Until   time.Time
 }
 
 func (Asked) input()   {}
@@ -39,6 +45,9 @@ func (FixMine) input()   {}
 func (FixMine) command() {}
 
 func (e *Engine) asked(w workers, r run, in Asked) run {
+	if !in.Until.IsZero() && time.Now().After(in.Until) {
+		return r
+	}
 	if r.snap.Phase == Stopping || r.snap.Phase == Done {
 		in.Answer(Answer{Notes: []string{"the run is ending"}})
 		return r
@@ -76,7 +85,8 @@ func (e *Engine) refused(r run, why string) (run, bool) {
 // theirs, and goes on.
 func (e *Engine) askedAutofix(w workers, r run, c babysit.Change) (run, bool) {
 	if !c.On {
-		return e.stopAutofixes(w, e.setBabysit(w, r, c), c), true
+		r, done := e.setBabysit(w, r, c)
+		return e.stopAutofixes(w, r, c), done
 	}
 	if e.deps.Prepare == nil {
 		return e.refused(r, "only a run with the view open fixes your PRs")
@@ -86,11 +96,7 @@ func (e *Engine) askedAutofix(w workers, r run, c babysit.Change) (run, bool) {
 			return e.refused(r, why)
 		}
 	}
-	r = e.setBabysit(w, r, c)
-	if c.Scope == babysit.ScopeAll {
-		return r, r.snap.Babysit.All()
-	}
-	return r, r.snap.Babysit.Babysat(c.PR)
+	return e.setBabysit(w, r, c)
 }
 
 func (e *Engine) stopAutofixes(w workers, r run, c babysit.Change) run {
@@ -150,8 +156,14 @@ func (e *Engine) askedReview(w workers, r run, pr int) (run, bool) {
 		return e.refused(r, fmt.Sprintf("PR #%d waits for the fix on its branch to end", pr))
 	case i >= 0 && !r.jobs[i].view.State.Settled() && r.jobs[i].view.State != JobQueued:
 		return e.refused(r, fmt.Sprintf("PR #%d is being reviewed already", pr))
+	case i >= 0 && r.jobs[i].view.State.Settled() && r.snap.Phase == Reviewing && e.cfg.Loop == LoopNone && !e.cfg.HoldOpen:
+		return e.refused(r, fmt.Sprintf("PR #%d was reviewed in this pass, and the run ends after it", pr))
 	}
 	r = e.reviewNow(w, r, pr)
+	i = indexOf(r.jobs, pr)
+	if (i < 0 || r.jobs[i].view.State.Settled()) && !slices.Contains(r.snap.requested, pr) {
+		return e.refused(r, fmt.Sprintf("the review of PR #%d did not start; the run log (l) says why", pr))
+	}
 	e.journal(Noted{Text: fmt.Sprintf("PR #%d is reviewed next", pr)})
 	return r, true
 }

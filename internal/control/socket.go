@@ -23,7 +23,6 @@ const (
 	answerWithin = 10 * time.Second
 	// longestRequest keeps a stray writer from filling the run's memory.
 	longestRequest = 64 << 10
-	suffix         = ".sock"
 )
 
 // prefix is the start of the name of each socket of a repository. A socket's
@@ -34,6 +33,11 @@ func prefix(slug string) string {
 	return hex.EncodeToString(sum[:4]) + "-"
 }
 
+// socketsIn is where the sockets are, under autoreview's state directory.
+func socketsIn(stateDir string) string {
+	return filepath.Join(stateDir, "run")
+}
+
 // Server answers the commands sent to one run.
 type Server struct {
 	listener net.Listener
@@ -42,19 +46,22 @@ type Server struct {
 // Listen answers each request for the repository slug with handle, until
 // Close. handle can run on several goroutines at once.
 func Listen(dir, slug string, handle func(Request) Reply) (*Server, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	dir = socketsIn(dir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, prefix(slug)+strconv.Itoa(os.Getpid())+suffix)
+	// Whoever can reach the socket can start agents as this person. The
+	// directory is made private before the socket is in it: a mode set on
+	// the socket itself would leave a moment when others can connect.
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(dir, prefix(slug)+strconv.Itoa(os.Getpid()))
 	// A run that was killed leaves its socket, and its pid can come again.
 	_ = os.Remove(path)
 	listener, err := net.Listen("unix", path)
 	if err != nil {
 		return nil, err
-	}
-	// Whoever can write to the socket can start agents as this person.
-	if err := os.Chmod(path, 0o600); err != nil {
-		return nil, errors.Join(err, listener.Close())
 	}
 	go serve(listener, handle)
 	return &Server{listener: listener}, nil
@@ -93,6 +100,7 @@ func answer(conn net.Conn, handle func(Request) Reply) {
 // Runs is the sockets of the runs of a repository that are alive. A socket
 // that a killed run left behind is removed.
 func Runs(dir, slug string) ([]string, error) {
+	dir = socketsIn(dir)
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -102,10 +110,9 @@ func Runs(dir, slug string) ([]string, error) {
 	}
 	live := []string{}
 	for _, entry := range entries {
-		rest, ours := strings.CutPrefix(entry.Name(), prefix(slug))
-		id, socket := strings.CutSuffix(rest, suffix)
+		id, ours := strings.CutPrefix(entry.Name(), prefix(slug))
 		pid, err := strconv.Atoi(id)
-		if !ours || !socket || err != nil {
+		if !ours || err != nil {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())

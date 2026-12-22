@@ -19,8 +19,9 @@ func (e *Engine) stopTask(w workers, r run, pr int) (run, bool) {
 		t.stopped = true
 		r = withTask(r, i, t)
 	case t.view.State == JobQueued:
-		e.release(w, t.tree)
-		r = withoutTask(r, i)
+		// The PR stays busy until its worktree is gone. The next task uses
+		// the same path, and this cleanup would remove it.
+		r = e.cleanUnstartedTask(w, r, i, t)
 	case t.view.State == JobPreparing:
 		t.cancelPrepare()
 		t.dropped = true

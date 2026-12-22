@@ -13,7 +13,6 @@ import (
 
 	bundle "github.com/venabots/autoreview"
 	"github.com/venabots/autoreview/internal/cli"
-	"github.com/venabots/autoreview/internal/control"
 	"github.com/venabots/autoreview/internal/engine"
 	"github.com/venabots/autoreview/internal/findings"
 	"github.com/venabots/autoreview/internal/gh"
@@ -60,17 +59,14 @@ type started struct {
 	printer  *plain.Printer
 	notifier *notify.Notifier
 	log      *os.File
-	// commands takes what `autoreview stop` and its siblings send, or is
-	// nil when it could not listen.
-	commands *control.Server
+	// commands takes what `autoreview stop` and its siblings send.
+	commands commands
 }
 
 // close sends the alerts still queued, then closes the log: an alert that
 // fails is noted in the log.
 func (s started) close() {
-	if s.commands != nil {
-		_ = s.commands.Close()
-	}
+	s.commands.close()
 	if s.notifier != nil {
 		s.notifier.Close()
 	}
@@ -140,7 +136,7 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 		deps.Marks = marks.New(gh.Exec, rc.Owner, rc.Name)
 	}
 	if held {
-		// Tasks start only from keys, so only the view has them. The
+		// A task needs a person to see how it ends, so only the view has them. The
 		// doctor costs a probe of each panelist, and only the view has a
 		// footer to show it in.
 		deps = withTasks(deps, cfg, rc, prepared.run)
@@ -148,11 +144,16 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 	}
 
 	config := engineConfig(cfg, rc, held)
+	commands, err := listen(rc)
+	if err != nil {
+		say(io.MultiWriter(stderr, logFile), "note: autoreview stop, fix, review and status cannot reach this run: %s\n", sanitize.Line(err.Error()))
+	}
 	if store, err := autofixStore(rc); err == nil {
 		deps.KeepAutofix = store.Set
 		if config.AutofixOff, err = store.List(); err != nil {
 			// Autofix that forgot what it was told to leave alone would push
 			// to those PRs.
+			commands.close()
 			return started{}, fmt.Errorf("could not read which PRs have autofix off: %w", err)
 		}
 	}
@@ -171,10 +172,7 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 
 	eng := engine.New(config, deps)
 	stopOnSignal(eng)
-	commands, err := listen(eng, rc)
-	if err != nil {
-		say(io.MultiWriter(stderr, logFile), "note: autoreview stop, fix, review and status cannot reach this run: %s\n", sanitize.Line(err.Error()))
-	}
+	commands.attach(eng)
 	return started{engine: eng, printer: printer, notifier: notifier, log: logFile, commands: commands}, nil
 }
 

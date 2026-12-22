@@ -29,18 +29,48 @@ func autofixStore(rc repo.Context) (autofixoff.Store, error) {
 	return autofixoff.In(dir, rc.Owner, rc.Name), nil
 }
 
-// listen lets `autoreview stop` and its siblings reach this run.
-func listen(eng *engine.Engine, rc repo.Context) (*control.Server, error) {
-	dir, ok := ledger.StateDir(os.Getenv)
-	if !ok {
-		return nil, errNoStateDir
-	}
-	return control.Listen(dir, rc.Slug(), func(request control.Request) control.Reply {
-		return handle(eng, request)
-	})
+// commands is the socket of a run that is starting. It listens before the run
+// reads which PRs have autofix off, and answers once the engine is there. A
+// command writes the PR down first and looks for sockets second, so it finds
+// this run or this run reads what it wrote. In any other order both can miss,
+// and the run fixes a PR it was told to leave alone.
+type commands struct {
+	server *control.Server
+	engine chan *engine.Engine
 }
 
-func handle(eng *engine.Engine, request control.Request) control.Reply {
+func listen(rc repo.Context) (commands, error) {
+	c := commands{engine: make(chan *engine.Engine, 1)}
+	dir, ok := ledger.StateDir(os.Getenv)
+	if !ok {
+		return c, errNoStateDir
+	}
+	server, err := control.Listen(dir, rc.Slug(), func(request control.Request) control.Reply {
+		until := time.Now().Add(engineAnswers)
+		select {
+		case eng := <-c.engine:
+			c.engine <- eng
+			return handle(eng, request, until)
+		case <-time.After(engineAnswers):
+			return silent
+		}
+	})
+	c.server = server
+	return c, err
+}
+
+// attach gives the socket the engine that answers.
+func (c commands) attach(eng *engine.Engine) { c.engine <- eng }
+
+func (c commands) close() {
+	if c.server != nil {
+		_ = c.server.Close()
+	}
+}
+
+var silent = control.Reply{Silent: true, Notes: []string{"an open autoreview did not answer; look at its view"}}
+
+func handle(eng *engine.Engine, request control.Request, until time.Time) control.Reply {
 	if request.Do == control.Report {
 		status := statusOf(eng.Snapshot(), time.Now())
 		return control.Reply{Done: true, Status: &status}
@@ -50,12 +80,12 @@ func handle(eng *engine.Engine, request control.Request) control.Reply {
 		return control.Reply{Notes: []string{"this run is another version of autoreview and does not know that command"}}
 	}
 	answers := make(chan engine.Answer, 1)
-	eng.Do(engine.Asked{Command: command, Answer: func(a engine.Answer) { answers <- a }})
+	eng.Do(engine.Asked{Command: command, Until: until, Answer: func(a engine.Answer) { answers <- a }})
 	select {
 	case a := <-answers:
 		return control.Reply{Done: a.Done, Notes: a.Notes}
-	case <-time.After(engineAnswers):
-		return control.Reply{Notes: []string{"the run did not answer; it may be ending"}}
+	case <-time.After(time.Until(until)):
+		return silent
 	}
 }
 

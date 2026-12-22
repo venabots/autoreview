@@ -229,3 +229,71 @@ func TestAnAutofixChangeThatCannotBeSavedSaysSo(t *testing.T) {
 		ended(b)
 	})
 }
+
+func TestAutofixOnForAForkIsRefusedWhileAllAreOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &mineList{}
+		fork := own(5)
+		fork.CrossRepo = true
+		m.set(fork)
+		b := newBench(t, held(setup{deps: m.deps(&trees{}), edit: autofixedEvery}))
+		wantAnswer(t, ask(t, b, Babysit{Change: babysit.One(5, true)}), false, babysit.ForkError{PR: 5}.Error())
+		ended(b)
+	})
+}
+
+func TestACommandReachedAfterItsCallerGaveUpIsDropped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &mineList{}
+		m.set(own(4))
+		b := newBench(t, held(setup{deps: m.deps(&trees{}), edit: watchedEvery}))
+		b.eng.Do(Asked{Command: FixMine{PR: 4}, Until: time.Now().Add(-time.Second), Answer: func(Answer) { t.Error("a late command was answered") }})
+		synctest.Wait()
+		if got := b.reviewer.started(); len(got) != 0 {
+			t.Errorf("started %v, want nothing", got)
+		}
+		ended(b)
+	})
+}
+
+func TestAStoppedFixHoldsItsPRUntilItsWorktreeIsGone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &mineList{}
+		m.set(own(4), own(5))
+		gone := make(chan struct{})
+		slow := func(d *Deps) {
+			m.deps(&trees{})(d)
+			finish := d.Finish
+			d.Finish = func(ctx context.Context, p worktree.Prepared) (string, error) {
+				<-gone
+				return finish(ctx, p)
+			}
+		}
+		b := newBench(t, held(setup{jobs: 1, deps: slow, edit: autofixedEvery}))
+		waiting := 5
+		if taskOf(t, b, 5).State == JobRunning {
+			waiting = 4
+		}
+		ask(t, b, Babysit{Change: babysit.One(waiting, false)})
+		if got := ask(t, b, FixMine{PR: waiting}); got.Done {
+			t.Errorf("a second fix started while the first one's worktree was being removed: %+v", got)
+		}
+		close(gone)
+		synctest.Wait()
+		if got := ask(t, b, FixMine{PR: waiting}); !got.Done {
+			t.Errorf("answer = %+v, want the fix taken once the worktree is gone", got)
+		}
+		ended(b)
+	})
+}
+
+func TestARunOfOnePassRefusesASecondReviewItWouldNotReach(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBench(t, setup{prs: []int{9, 8}, jobs: 2})
+		b.reviewer.finish(t, 9, 0, answer(9, "approve"))
+		synctest.Wait()
+		wantAnswer(t, ask(t, b, ReviewNow{PR: 9}), false, "PR #9 was reviewed in this pass, and the run ends after it")
+		b.reviewer.finish(t, 8, 0, answer(8, "approve"))
+		<-b.results
+	})
+}

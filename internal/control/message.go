@@ -35,6 +35,9 @@ type Reply struct {
 	Done   bool     `json:"done"`
 	Notes  []string `json:"notes,omitempty"`
 	Status *Status  `json:"status,omitempty"`
+	// Silent says the run gave no answer in time, and will not carry the
+	// request out. It is not a refusal: the run may still be fixing the PR.
+	Silent bool `json:"silent,omitempty"`
 }
 
 // Status is one run at one moment.

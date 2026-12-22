@@ -392,7 +392,8 @@ func (e *Engine) handle(w workers, r run, in input) run {
 	case RunTask:
 		return e.requestTask(w, r, in.Request)
 	case Babysit:
-		return e.setBabysit(w, r, in.Change)
+		r, _ = e.setBabysit(w, r, in.Change)
+		return r
 	case Asked:
 		return e.asked(w, r, in)
 	case FixAll:
