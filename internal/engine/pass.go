@@ -582,8 +582,8 @@ func movedFirst(jobs []job, i int) []job {
 
 // stopJob stops one review a person pointed at. It fails as stopped, and
 // the rest of the pass goes on.
-func (e *Engine) stopJob(r run, pr int) run {
-	if next, ok := e.stopTask(r, pr); ok {
+func (e *Engine) stopJob(w workers, r run, pr int) run {
+	if next, ok := e.stopTask(w, r, pr); ok {
 		return next
 	}
 	i := indexOf(r.jobs, pr)

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/venabots/autoreview/internal/cli"
 	"github.com/venabots/autoreview/internal/clipboard"
+	"github.com/venabots/autoreview/internal/control"
 	"github.com/venabots/autoreview/internal/engine"
 	"github.com/venabots/autoreview/internal/gh"
 	"github.com/venabots/autoreview/internal/mine"
@@ -55,6 +57,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) > 0 && args[0] == cli.Doctor {
 		return runDoctor(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && slices.Contains(control.Commands, args[0]) {
+		return runControl(args, stdout, stderr)
 	}
 
 	// The flags are read once, with the settings file, so a check that joins

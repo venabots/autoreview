@@ -61,6 +61,9 @@ type Config struct {
 	// AutofixCap is the most fixes one of your PRs gets in a row while
 	// nobody else acts on it. Zero means babysit.MaxStreak.
 	AutofixCap int
+	// AutofixOff is the PRs a person turned autofix off for in an earlier
+	// run, or while none was open.
+	AutofixOff []int
 	// AutofixApproved is what autofix still fixes on one of your PRs once
 	// it is approved.
 	AutofixApproved babysit.OnApproved
@@ -143,8 +146,12 @@ type Deps struct {
 	Restage func() error
 	// Record keeps a finished review in the ledger. It is nil when the
 	// ledger is off. It and Restage run on the engine's goroutine: they
-	// are the writes to files that the goroutine makes itself.
+	// are, with KeepAutofix, the writes to files that the goroutine makes
+	// itself.
 	Record func(Finished) error
+	// KeepAutofix remembers for later runs that autofix is off for a PR, or
+	// that it is on again. It may be nil.
+	KeepAutofix func(pr int, off bool) error
 	// Prepare makes the worktree a task runs in, and Finish gives it back
 	// or says why it is kept. Pushed reads whether a PR's head moved from a
 	// commit. TaskRefusal says why a kind of task cannot run, or is empty.
@@ -209,6 +216,9 @@ type Engine struct {
 	// quitting is set when the run is told to end. A reviewer's monitor
 	// reads it, to skip the questions nobody will wait for.
 	quitting atomic.Bool
+	// overheard takes each note while a command that wants an answer is
+	// carried out. Only the engine's goroutine touches it.
+	overheard func(note string)
 }
 
 // New makes an engine. Nothing happens until Run.
@@ -217,7 +227,7 @@ func New(cfg Config, deps Deps) *Engine {
 	e.current.Store(&Snapshot{
 		Phase: Idle, Looking: true, Repo: cfg.Repo, Authors: cfg.Authors, Watch: cfg.Watch, RunDir: deps.Run.Root, Focus: cfg.Focus,
 		Watching: cfg.Watching, Rest: cfg.Rest, Refusals: e.refusals(),
-		AutofixApproved: cfg.AutofixApproved,
+		AutofixApproved: cfg.AutofixApproved, Babysit: babysit.State{}.Without(cfg.AutofixOff),
 	})
 	return e
 }
@@ -364,7 +374,7 @@ func (e *Engine) handle(w workers, r run, in input) run {
 	case ReviewNow:
 		return e.reviewNow(w, r, in.PR)
 	case StopJob:
-		return e.stopJob(r, in.PR)
+		return e.stopJob(w, r, in.PR)
 	case SetFocus:
 		r.snap.Focus = in.Text
 	case SetWatch:
@@ -383,6 +393,8 @@ func (e *Engine) handle(w workers, r run, in input) run {
 		return e.requestTask(w, r, in.Request)
 	case Babysit:
 		return e.setBabysit(w, r, in.Change)
+	case Asked:
+		return e.asked(w, r, in)
 	case FixAll:
 		return e.fixAll(w, r)
 	case taskReady:
@@ -463,6 +475,9 @@ func (e *Engine) publish(r run) {
 
 // journal records an event, when anything is listening.
 func (e *Engine) journal(ev Event) {
+	if note, ok := ev.(Noted); ok && e.overheard != nil {
+		e.overheard(note.Text)
+	}
 	if e.deps.Journal != nil {
 		e.deps.Journal(ev)
 	}

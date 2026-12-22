@@ -58,11 +58,23 @@ func (e *Engine) setBabysit(w workers, r run, c babysit.Change) run {
 		return r
 	}
 	r.snap.Babysit = next
-	e.journal(Noted{Text: c.Said()})
+	e.journal(Noted{Text: next.Said(c, r.looked)})
+	e.keepAutofix(c)
 	if !c.On || !r.snap.MineLooked {
 		return r
 	}
 	return e.babysitLook(w, r)
+}
+
+// keepAutofix writes down what a person said about one PR, so the next run
+// does not take over a PR that this one was told to leave alone.
+func (e *Engine) keepAutofix(c babysit.Change) {
+	if c.Scope != babysit.ScopeOne || e.deps.KeepAutofix == nil {
+		return
+	}
+	if err := e.deps.KeepAutofix(c.PR, !c.On); err != nil {
+		e.journal(Noted{Text: fmt.Sprintf("could not save autofix for PR #%d, so the next run will not know: %s", c.PR, sanitize.Line(err.Error()))})
+	}
 }
 
 // autofixAtStart turns autofix on for all your PRs when the run was asked
@@ -106,7 +118,7 @@ func (e *Engine) babysitLook(w workers, r run) run {
 		i := slices.IndexFunc(r.looked, func(p mine.PR) bool { return p.Number == d.PR })
 		found := r.looked[i]
 		e.journal(Noted{Text: babysitFixing(d)})
-		r = e.requestTask(w, r, task.Request{PR: d.PR, Kind: d.Kind, Title: found.Title, Branch: found.Branch, CrossRepo: found.CrossRepo})
+		r = e.requestTask(w, r, task.Request{PR: d.PR, Kind: d.Kind, Title: found.Title, Branch: found.Branch, CrossRepo: found.CrossRepo, Auto: true})
 	}
 	return r
 }

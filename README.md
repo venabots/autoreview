@@ -127,7 +127,8 @@ yours, so you can fix the bumps that break the build: Dependabot never does.
 | ----- | ---------------------------------------------------------------- |
 | `f`   | Fix the selected PR once: conflicts, comments and CI             |
 | `F`   | Fix each PR that needs work, one PR per branch                   |
-| `a`   | Autofix the PR: fix it again each time it changes and needs it   |
+| `a`   | Autofix the PR: fix it again each time it changes and needs it.  |
+|       | Off for one PR stays off in later runs                           |
 | `A`   | Autofix all your PRs, and any you open later. On at the start    |
 | `r`   | Reopen the last task in its worktree, if it was kept or is yours |
 | `x x` | Stop the running task. The first `x` asks                        |
@@ -169,7 +170,10 @@ the same for the first eligible PR on each branch. With `a` and `A`, autofix
 checks each PR again and runs `f` when the PR changes and needs work.
 
 Autofix is on for all your PRs when the view opens, as watching is. Press `A` to
-turn it off, or `a` to turn it off for one PR. `--once` opens the view with
+turn it off, or `a` to turn it off for one PR. A PR you turn off with `a` stays
+off when the view opens again, and the others stay on, PRs you open later
+included. To do it [from another terminal](#from-another-terminal), run
+`autoreview autofix off 123`. `--once` opens the view with
 autofix off, and `--no-post` refuses it.
 
 While a task runs, its row says so. When it ends, the footer says how, and the
@@ -489,6 +493,31 @@ The keys on the Maintain tab run two skills that are not in this repo:
 `babysit-pr` and `sync-main`. `babysit-pr` calls `pr-comment-handler` and
 `fix-ci` in turn. They carry your own setup, so you install your own. A key
 whose skill is missing says so and starts nothing.
+
+## From another terminal
+
+These commands control the autoreview that is open for the same repository on
+this machine. A coding agent can run them too: when a session opens a PR and
+wants to keep it, it runs `autoreview autofix off` with the PR number.
+
+```sh
+autoreview autofix off 123     # leave this PR alone, and stop its autofix now
+autoreview autofix on 123      # autofix it again
+autoreview autofix off all     # every PR of yours, while the view is open
+autoreview fix 123             # fix your PR once
+autoreview review 123          # review a PR now, whatever holds it
+autoreview stop 123            # stop the review or fix that is running
+autoreview status              # what is running, and what autofix covers
+autoreview status --json       # the same, for a script
+```
+
+`autofix off 123` does not need autoreview to be open, and it lasts: a view that
+opens later leaves the PR alone too, until `autofix on 123` or `a`. It stops only
+a fix that autofix started. `stop` stops a fix that a person started. Each
+command exits 0 only when it did what you asked, and says why when it did not.
+
+A run that started before you upgraded does not answer. Quit it and start it
+again.
 
 ## Without a terminal
 

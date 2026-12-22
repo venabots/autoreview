@@ -30,7 +30,7 @@ func (s State) Look(list []mine.PR, busy func(pr int) bool, rules Rules) (State,
 	for _, pr := range list {
 		open[pr.Number] = true
 	}
-	next := State{all: s.all, prs: keepOpen(s.prs, open), watches: keepOpen(s.watches, open)}
+	next := State{all: s.all, prs: keepOpen(s.prs, open), off: s.off, watches: keepOpen(s.watches, open)}
 	var due []Due
 	reserved := map[string]bool{}
 	for _, pr := range list {
@@ -61,7 +61,7 @@ func (s State) Finished(pr int) State {
 	watches := maps.Clone(s.watches)
 	w.settle = true
 	watches[pr] = w
-	return State{all: s.all, prs: s.prs, watches: watches}
+	return State{all: s.all, prs: s.prs, off: s.off, watches: watches}
 }
 
 // keepOpen is m without the PRs that left the list. A PR that left was
