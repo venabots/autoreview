@@ -87,6 +87,8 @@ type Request struct {
 	Author    string
 	// A takeover must start at the commit the person confirmed.
 	ExpectedHead string
+	// Auto says autofix asked for the task, and not a person.
+	Auto bool
 	// KeepWorktree says the PR's worktree was made again for a person to
 	// resume a session in, so the task must not clear it.
 	KeepWorktree bool

@@ -9,6 +9,7 @@
 #   scripts/sandbox.sh                 the view
 #   scripts/sandbox.sh --headless      one plain pass
 #   scripts/sandbox.sh 6               only PR #6
+#   scripts/sandbox.sh autofix off 4   a command to the view open in another tab
 #
 # Variables that change what the fakes do:
 #   FAKE_DASHP_SLEEP=6       seconds each review takes (default 6)
@@ -61,6 +62,9 @@ done
 # another. An empty one counts as unset, as autoreview reads it: kept, it
 # would send a first run's settings to ~/.config. The first run asks for the settings and writes them there, never
 # to ~/.config.
+# The state directory is the sandbox's own too: it holds the PRs with autofix
+# off, and the socket that `scripts/sandbox.sh status` finds the view by. A
+# socket's path must be short, so it is the sandbox directory itself.
 cd "$sandbox/repo"
 exec env \
   -u AUTOREVIEW_CMD \
@@ -73,6 +77,7 @@ exec env \
   FAKE_GH_REVIEWS="${FAKE_GH_REVIEWS-9:APPROVED}" \
   FAKE_DASHP_SLEEP="${FAKE_DASHP_SLEEP-6}" \
   AUTOREVIEW_LEDGER="$sandbox/ledger.jsonl" \
+  XDG_STATE_HOME="$sandbox" \
   AUTOREVIEW_LOG_DIR="$sandbox/logs" \
   AUTOREVIEW_CONFIG="${AUTOREVIEW_CONFIG:-$sandbox/config.toml}" \
   autoreview "$@"

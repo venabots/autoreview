@@ -59,11 +59,14 @@ type started struct {
 	printer  *plain.Printer
 	notifier *notify.Notifier
 	log      *os.File
+	// commands takes what `autoreview stop` and its siblings send.
+	commands commands
 }
 
 // close sends the alerts still queued, then closes the log: an alert that
 // fails is noted in the log.
 func (s started) close() {
+	s.commands.close()
 	if s.notifier != nil {
 		s.notifier.Close()
 	}
@@ -133,7 +136,7 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 		deps.Marks = marks.New(gh.Exec, rc.Owner, rc.Name)
 	}
 	if held {
-		// Tasks start only from keys, so only the view has them. The
+		// A task needs a person to see how it ends, so only the view has them. The
 		// doctor costs a probe of each panelist, and only the view has a
 		// footer to show it in.
 		deps = withTasks(deps, cfg, rc, prepared.run)
@@ -141,6 +144,22 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 	}
 
 	config := engineConfig(cfg, rc, held)
+	commands, err := listen(rc)
+	if err != nil {
+		say(io.MultiWriter(stderr, logFile), "note: autoreview stop, fix, review and status cannot reach this run: %s\n", sanitize.Line(err.Error()))
+	}
+	if store, err := autofixStore(rc); err == nil {
+		deps.KeepAutofix = store.Set
+		deps.AutofixOff = store.List
+	}
+	if held && deps.AutofixOff != nil {
+		if config.AutofixOff, err = deps.AutofixOff(); err != nil {
+			// Autofix that forgot what it was told to leave alone would push
+			// to those PRs.
+			commands.close()
+			return started{}, fmt.Errorf("could not read which PRs have autofix off: %w", err)
+		}
+	}
 	config.Review = true
 	config.HoldOpen = held
 	config.Jobs = cfg.Jobs
@@ -156,7 +175,8 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 
 	eng := engine.New(config, deps)
 	stopOnSignal(eng)
-	return started{engine: eng, printer: printer, notifier: notifier, log: logFile}, nil
+	commands.attach(eng)
+	return started{engine: eng, printer: printer, notifier: notifier, log: logFile, commands: commands}, nil
 }
 
 // prepared is what a run needs in place before its first review.

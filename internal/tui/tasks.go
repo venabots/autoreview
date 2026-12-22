@@ -114,7 +114,7 @@ func (m Model) autofixAllPressed() Model {
 		return m.flashed(notMine)
 	}
 	c := m.snap.Babysit.ToggleAll()
-	return m.babysat(c, "your PRs", c.Said())
+	return m.babysat(c, "your PRs", m.snap.Babysit.Said(c, m.snap.Mine))
 }
 
 // babysat sends a change and flashes said. Autofix runs the fix, so a fix

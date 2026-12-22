@@ -36,11 +36,7 @@ type Git func(ctx context.Context, args ...string) ([]byte, error)
 // Load asks gh and git for the context. It fails with a message a person
 // can act on: not a GitHub repo, not a checkout, or not logged in.
 func Load(ctx context.Context, run gh.Runner, git Git) (Context, error) {
-	view, err := run(ctx, "repo", "view", "--json", "owner,name")
-	if err != nil {
-		return Context{}, fmt.Errorf("not a GitHub repo, or gh is not logged in: %w", err)
-	}
-	owner, name, err := parseRepoView(view)
+	owner, name, err := Named(ctx, run)
 	if err != nil {
 		return Context{}, err
 	}
@@ -66,6 +62,15 @@ func Load(ctx context.Context, run gh.Runner, git Git) (Context, error) {
 	}
 
 	return Context{Owner: owner, Name: name, Root: root, Me: me}, nil
+}
+
+// Named asks gh which repository this is, and nothing about who asks.
+func Named(ctx context.Context, run gh.Runner) (owner, name string, err error) {
+	view, err := run(ctx, "repo", "view", "--json", "owner,name")
+	if err != nil {
+		return "", "", fmt.Errorf("not a GitHub repo, or gh is not logged in: %w", err)
+	}
+	return parseRepoView(view)
 }
 
 type repoView struct {

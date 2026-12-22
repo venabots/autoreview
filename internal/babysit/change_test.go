@@ -15,8 +15,8 @@ func TestStoppingOneOfAllNeverBabysitsAFork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Any() {
-		t.Error("the fork is left behind to keep the run looking")
+	if got := s.Listed(list); got != nil {
+		t.Errorf("listed %v, want neither the fork nor the PR that was stopped", got)
 	}
 }
 
@@ -27,8 +27,8 @@ func TestAllCoversPRsOpenedLaterAndStoppingOneKeepsTheRest(t *testing.T) {
 	}
 	list := []mine.PR{pr(4), pr(5)}
 	s, _ = s.Apply(One(4, false), list)
-	if s.All() || s.Babysat(4) || !s.Babysat(5) {
-		t.Errorf("after stopping 4 of all: all %v, 4 %v, 5 %v; want false, false, true", s.All(), s.Babysat(4), s.Babysat(5))
+	if !s.All() || s.Babysat(4) || !s.Babysat(5) || !s.Babysat(99) {
+		t.Errorf("after stopping 4 of all: all %v, 4 %v, 5 %v, 99 %v; want true, false, true, true", s.All(), s.Babysat(4), s.Babysat(5), s.Babysat(99))
 	}
 	if got, want := s.Listed(list), []Entry{{PR: 5}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("listed %v, want %v", got, want)
