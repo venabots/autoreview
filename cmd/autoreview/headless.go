@@ -19,6 +19,7 @@ import (
 	"github.com/venabots/autoreview/internal/ledger"
 	"github.com/venabots/autoreview/internal/marks"
 	"github.com/venabots/autoreview/internal/notify"
+	"github.com/venabots/autoreview/internal/panel"
 	"github.com/venabots/autoreview/internal/plain"
 	"github.com/venabots/autoreview/internal/proc"
 	"github.com/venabots/autoreview/internal/prs"
@@ -140,6 +141,16 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 		// doctor costs a probe of each panelist, and only the view has a
 		// footer to show it in.
 		deps = withTasks(deps, cfg, rc, prepared.run)
+		if prepared.dashp != "" {
+			agent := panel.Answerer{
+				Root: rc.Root, Slug: rc.Slug(), Dashp: prepared.dashp,
+				Agent: cfg.Orchestrator, Timeout: cfg.Timeout, Budget: cfg.Budget,
+				GH: gh.Exec, Starter: deps.Procs,
+			}
+			deps.Answer = func(ctx context.Context, q engine.Ask) (string, error) {
+				return agent.Answer(ctx, q.PR, q.Text)
+			}
+		}
 		deps.Doctor = doctorHealth(cfg.Panelists)
 	}
 

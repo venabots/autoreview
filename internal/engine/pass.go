@@ -176,6 +176,7 @@ func (e *Engine) fill(w workers, r run) run {
 	if r.snap.Phase == Stopping || r.snap.Phase == Done {
 		return r
 	}
+	r = e.startQuestion(w, r)
 	r = e.fillTasks(w, r)
 	for i := range r.jobs {
 		if busySlots(r) >= max(e.cfg.Jobs, 1) {

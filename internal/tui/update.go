@@ -149,6 +149,8 @@ func (m Model) pressed(in intent) (tea.Model, tea.Cmd) {
 		return m.synced(), nil
 	case intentMouse:
 		return m.mouseToggled(), nil
+	case intentQuestion:
+		return m.questionOpened()
 	case intentOpen:
 		return m.opening()
 	case intentResume:
@@ -363,7 +365,7 @@ func (m Model) synced() Model {
 		}
 	}
 	atEnd := m.pane.AtBottom()
-	key, content := m.paneContent()
+	key, content := m.withQuestion(m.paneContent())
 	m.pane.SetContent(content)
 	switch {
 	case key != m.paneKey && key == "log":

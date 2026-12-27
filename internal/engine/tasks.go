@@ -208,6 +208,9 @@ func (e *Engine) fillTasks(w workers, r run) run {
 // A takeover holds its slot while preparing, so a checked commit never waits.
 func busySlots(r run) int {
 	n := running(r.jobs)
+	if q := r.snap.Question; q != nil && q.State == JobRunning {
+		n++
+	}
 	for _, t := range r.tasks {
 		if t.view.State == JobRunning || (t.view.State == JobPreparing && t.view.Takeover) {
 			n++

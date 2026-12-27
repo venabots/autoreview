@@ -5,6 +5,7 @@ import (
 
 	"github.com/venabots/autoreview/internal/cli"
 	"github.com/venabots/autoreview/internal/engine"
+	"github.com/venabots/autoreview/internal/sanitize"
 )
 
 // focusOpened opens the one-line editor for the focus in the footer, with
@@ -16,12 +17,18 @@ func (m Model) focusOpened() (tea.Model, tea.Cmd) {
 	return m, m.input.Focus()
 }
 
-// typed takes one key while the focus is being edited.
+// typed sends keys to the open editor so they cannot start a review.
 func (m Model) typed(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "ctrl+c":
+		if m.questionPR != 0 {
+			return m.focusClosed().flashed("question canceled"), nil
+		}
 		return m.focusClosed().flashed("the focus is unchanged"), nil
 	case "enter":
+		if m.questionPR != 0 {
+			return m.questionSubmitted(), nil
+		}
 		return m.focusApplied(), nil
 	}
 	var cmd tea.Cmd
@@ -33,6 +40,9 @@ func (m Model) typed(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // message of its own, so an editor that took only key presses would drop a
 // sentence copied from a ticket with no sign.
 func (m Model) pasted(msg tea.PasteMsg) (tea.Model, tea.Cmd) {
+	if m.questionPR != 0 {
+		msg = tea.PasteMsg{Content: sanitize.Block(msg.Content)}
+	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
 	return m, cmd
@@ -40,6 +50,7 @@ func (m Model) pasted(msg tea.PasteMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) focusClosed() Model {
 	m.editing = false
+	m.questionPR = 0
 	m.input.Blur()
 	return m
 }
