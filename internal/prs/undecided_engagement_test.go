@@ -17,7 +17,7 @@ func prWithMyLastReview(body, lastAuthor, extraComments string) string {
 		extraComments, lastAuthor, body)
 }
 
-const shortPanel = "Reviewed with claude (all clear), but glm-5.3 failed, so I'm withholding approval for now."
+const shortPanel = "Reviewed with claude (all clear), but qwen3.7-max failed, so I'm withholding approval for now."
 
 func TestMyLastReviewWithNoVerdictLeavesThePRDueAgain(t *testing.T) {
 	cases := []struct {

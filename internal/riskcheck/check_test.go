@@ -9,6 +9,7 @@ import (
 
 	"github.com/venabots/autoreview/internal/prs"
 	"github.com/venabots/autoreview/internal/review"
+	"github.com/venabots/autoreview/internal/trustedref"
 )
 
 // The approval of another author's PR waits on this check. A repository
@@ -40,7 +41,7 @@ func TestACheckThatEndsWithoutARatingHoldsTheApproval(t *testing.T) {
 		{"two scripts", reviewMD(ok(names + "Risk script: `bin/other`\n")), pr9(), "", nil, false, "more than one"},
 		{"the script is not on the default branch", github{lookup: onMain, at("REVIEW.md", trustedCommit): ok(names)}, pr9(), "", nil, false, "reading bin/pr-risk from main at 0123456789ab"},
 		{"the files do not list", scripted().with(files, fails("gh api: rate limited")), pr9(), "", nil, false, "listing the PR's files"},
-		{"too many files", scripted().with(files, ok(strings.Repeat("f.ts\t\n", maxFiles))), pr9(), "", nil, false, "3000 files or more"},
+		{"too many files", scripted().with(files, ok(strings.Repeat("f.ts\t\n", trustedref.MaxFiles))), pr9(), "", nil, false, "3000 files or more"},
 		{"the script fails", scripted(), pr9(), "", errors.New("exit status 2: no such command"), false, "bin/pr-risk failed: exit status 2"},
 		{"a word that is not a rating", scripted(), pr9(), "LOWISH\n", nil, false, `printed "LOWISH" first`},
 		{"nothing printed", scripted(), pr9(), "", nil, false, `printed "" first`},

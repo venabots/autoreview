@@ -38,8 +38,13 @@ golangci-lint fmt                         # gofmt and goimports
 - Every `gh` call goes through a `gh.Runner`, so a test hands in a function.
 - Every reviewer starts through a `proc.Starter`. Engine tests hand in a fake
   whose reviews end when the test says so.
+- `autoreview stop`, `fix`, `review`, `autofix` and `status` reach an open run
+  through its socket in the state directory (`internal/control`). They send
+  an `engine.Asked`, which answers. A socket's path must stay under about 100
+  bytes, so a test puts `$XDG_STATE_HOME` in a short directory under `/tmp`.
 - A review's monitor goroutine reads files and asks GitHub. The engine's own
-  goroutine does neither, except for the ledger append and staging the
+  goroutine does neither, except for the ledger append, the files
+  that keep autofix off for a PR (`internal/autofixoff`), and staging the
   skills again before a review starts.
 - The ledger holds records that v1 wrote, and a machine may still run v1. `internal/ledger`
   writes v1's bytes exactly: call `Record.MarshalJSON()`, never

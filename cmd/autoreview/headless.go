@@ -26,6 +26,7 @@ import (
 	"github.com/venabots/autoreview/internal/rebase"
 	"github.com/venabots/autoreview/internal/repo"
 	"github.com/venabots/autoreview/internal/review"
+	"github.com/venabots/autoreview/internal/reviews"
 	"github.com/venabots/autoreview/internal/riskcheck"
 	"github.com/venabots/autoreview/internal/rundir"
 	"github.com/venabots/autoreview/internal/sanitize"
@@ -59,11 +60,14 @@ type started struct {
 	printer  *plain.Printer
 	notifier *notify.Notifier
 	log      *os.File
+	// commands takes what `autoreview stop` and its siblings send.
+	commands commands
 }
 
 // close sends the alerts still queued, then closes the log: an alert that
 // fails is noted in the log.
 func (s started) close() {
+	s.commands.close()
 	if s.notifier != nil {
 		s.notifier.Close()
 	}
@@ -125,12 +129,15 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 		// token named for it.
 		deps.Risk = riskcheck.Checker{GH: gh.Exec, Repo: rc, Dir: prepared.run.Root, Environ: os.Environ(), Token: riskToken, Run: riskcheck.Exec}.Check
 	}
+	// The default branch's own review of a PR tells its reviewers what to
+	// look for, and may narrow what they post.
+	deps.Review = heldForStaleCopy(reviews.Picker{GH: gh.Exec, Repo: rc, Dir: prepared.run.Root}.Pick, prepared.staleReviewCopy)
 	if !cfg.NoPost {
 		// --no-post promises to leave the PR alone, the reaction too.
 		deps.Marks = marks.New(gh.Exec, rc.Owner, rc.Name)
 	}
 	if held {
-		// Tasks start only from keys, so only the view has them. The
+		// A task needs a person to see how it ends, so only the view has them. The
 		// doctor costs a probe of each panelist, and only the view has a
 		// footer to show it in.
 		deps = withTasks(deps, cfg, rc, prepared.run)
@@ -148,6 +155,22 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 	}
 
 	config := engineConfig(cfg, rc, held)
+	commands, err := listen(rc)
+	if err != nil {
+		say(io.MultiWriter(stderr, logFile), "note: autoreview stop, fix, review and status cannot reach this run: %s\n", sanitize.Line(err.Error()))
+	}
+	if store, err := autofixStore(rc); err == nil {
+		deps.KeepAutofix = store.Set
+		deps.AutofixOff = store.List
+	}
+	if held && deps.AutofixOff != nil {
+		if config.AutofixOff, err = deps.AutofixOff(); err != nil {
+			// Autofix that forgot what it was told to leave alone would push
+			// to those PRs.
+			commands.close()
+			return started{}, fmt.Errorf("could not read which PRs have autofix off: %w", err)
+		}
+	}
 	config.Review = true
 	config.HoldOpen = held
 	config.Jobs = cfg.Jobs
@@ -163,7 +186,8 @@ func start(cfg cli.Config, rc repo.Context, held bool, riskToken string, stdout,
 
 	eng := engine.New(config, deps)
 	stopOnSignal(eng)
-	return started{engine: eng, printer: printer, notifier: notifier, log: logFile}, nil
+	commands.attach(eng)
+	return started{engine: eng, printer: printer, notifier: notifier, log: logFile, commands: commands}, nil
 }
 
 // prepared is what a run needs in place before its first review.
@@ -181,6 +205,9 @@ type prepared struct {
 	fallback     *review.Orchestrator
 	fallbackLine string
 	notes        []string
+	// staleReviewCopy says why a copy of a skill that runs cannot read the
+	// repository's reviews, or is "" when every one can.
+	staleReviewCopy string
 }
 
 // prepare checks what a review needs and makes the run directory. A
@@ -219,9 +246,16 @@ func prepare(cfg cli.Config, rc repo.Context) (prepared, error) {
 		return prepared{}, err
 	}
 	if builtIn {
-		if p, err = withVerdictCopies(p, cfg, source, rc.Root); err != nil {
+		// A read that fails now can work at the first look, so the run
+		// takes it that the repository may define reviews.
+		repoReviews, unread := reviews.Defined(context.Background(), gh.Exec, rc)
+		if p, err = withVerdictCopies(p, cfg, source, rc.Root, repoReviews || unread != nil); err != nil {
+			if stale := (staleCopyError{}); unread != nil && errors.As(err, &stale) {
+				return prepared{}, fmt.Errorf("%w (autoreview could not ask GitHub whether it does: %s)", err, sanitize.Line(unread.Error()))
+			}
 			return prepared{}, err
 		}
+		p.staleReviewCopy = staleReviewCopy(p, cfg, source, rc.Root)
 	}
 	if p.run, err = rundir.New(cfg.LogDir, os.TempDir()); err != nil {
 		return prepared{}, err

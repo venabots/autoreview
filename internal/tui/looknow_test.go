@@ -19,8 +19,8 @@ func TestCtrlRLooksAtGitHubNow(t *testing.T) {
 	hs.eng.snap.Looking = true
 	m = send(m, snapshotMsg{snap: hs.eng.snap})
 	m = press(t, m, "ctrl+r")
-	if got := hs.eng.got; len(got) != 1 {
-		t.Errorf("ctrl+r during a look sent %+v, want nothing more", got)
+	if got := hs.eng.got; len(got) != 2 || got[1] != (engine.LookNow{}) {
+		t.Errorf("ctrl+r during a refresh sent %+v, want another LookNow", got)
 	}
 	wantOnScreen(t, m, "already reading the PR lists from GitHub")
 	wantOnScreen(t, press(t, m, "?"), "read the PR lists from GitHub now")

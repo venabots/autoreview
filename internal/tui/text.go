@@ -1,10 +1,8 @@
 package tui
 
 import (
-	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -12,7 +10,7 @@ import (
 // holds no escape sequences, so its width can be measured as written.
 type span struct {
 	text  string
-	style lipgloss.Style
+	style spanStyle
 }
 
 // line is one row of the screen, as spans. A row stays as spans until it is
@@ -24,7 +22,7 @@ func text(s string) span {
 	return span{text: s}
 }
 
-func styled(s string, style lipgloss.Style) span {
+func styled(s string, style spanStyle) span {
 	return span{text: s, style: style}
 }
 
@@ -47,9 +45,11 @@ func fit(l line, width int) line {
 		return line{}
 	}
 	if total := l.width(); total <= width {
-		return append(slices.Clone(l), text(strings.Repeat(" ", width-total)))
+		out := make(line, len(l), len(l)+1)
+		copy(out, l)
+		return append(out, text(strings.Repeat(" ", width-total)))
 	}
-	out := line{}
+	out := make(line, 0, len(l)+1)
 	room := width - 1
 	for _, s := range l {
 		w := ansi.StringWidth(s.text)
@@ -91,6 +91,9 @@ func (l line) render(selected bool) string {
 // sits on a block of its own grey. With no colors, the bar is the
 // terminal's text color and the text is its background color: the one pair
 // that is legible in every theme.
-func barStyle(s lipgloss.Style) lipgloss.Style {
-	return lipgloss.NewStyle().Reverse(true).Bold(s.GetBold())
+func barStyle(s spanStyle) spanStyle {
+	if s.bold {
+		return boldReversedStyle
+	}
+	return reversedStyle
 }

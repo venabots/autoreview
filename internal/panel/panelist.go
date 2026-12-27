@@ -81,8 +81,8 @@ func ResolvePanel(specs []Spec) []Panelist {
 }
 
 // pathSafe turns every byte outside [A-Za-z0-9._] into a dash. The id goes
-// into file names and `git worktree add`, so a model like `zai/glm-5.3` or
-// `../etc` must not carry its separators there.
+// into file names and `git worktree add`, so a model like
+// `opencode-go/qwen3.7-max` or `../etc` must not carry its separators there.
 func pathSafe(raw string) string {
 	return strings.Map(func(r rune) rune {
 		switch {

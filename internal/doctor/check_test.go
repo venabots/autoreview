@@ -27,9 +27,9 @@ func checkWith(t *testing.T, d Deps) Summary {
 // The view shows what the doctor would say, so nobody has to run it to
 // learn the panel is down. Diagnose finds what Run reports.
 func TestDiagnoseFindsWhatTheDoctorWouldSay(t *testing.T) {
-	healthy := writeLedger(t, review(noon.Unix()-60, 1, "approved", claudeOK, grokOK, glmOK))
+	healthy := writeLedger(t, review(noon.Unix()-60, 1, "approved", claudeOK, grokOK, qwenOK))
 	stalled := writeLedger(t, review(noon.Unix()-3600, 9, "commented", claudeOK, grokDown))
-	four := "claude:opus codex opencode:xai/grok-4.7 opencode:zai-coding-plan/glm-5.3"
+	four := "claude:opus codex opencode:xai/grok-4.7 opencode:opencode-go/qwen3.7-max"
 	cases := []struct {
 		name string
 		d    Deps

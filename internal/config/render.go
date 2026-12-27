@@ -132,8 +132,9 @@ var fileTemplate = template.Must(template.New("config.toml").Funcs(template.Func
 
 [panel]
 # The models that review together, each backend[:model], for example
-# ["claude:opus-4.8", "codex", "opencode:glm-5.2"]. Empty is every backend on
-# PATH. Name at least 2: auto-review approves only when several review.
+# ["claude:opus-4.8", "codex", "opencode:opencode-go/qwen3.7-max"]. Empty is
+# every backend on PATH. Name at least 2: auto-review approves only when
+# several review.
 {{.Mark "panel.panelists"}}panelists = {{list .Panelists}}
 # The model that writes the synthesis of ` + "`autoreview panel`" + `.
 {{.Mark "panel.synth"}}synth = {{q .Synth}}

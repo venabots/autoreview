@@ -15,8 +15,10 @@ import (
 // worktree, where it never ran; the borrow would also move your worktree
 // up to origin for nothing.
 func Reopen(ctx context.Context, git Git, r Request) (Prepared, error) {
-	repoLock.Lock()
-	defer repoLock.Unlock()
+	if err := lockRepo(ctx); err != nil {
+		return Prepared{}, err
+	}
+	defer unlockRepo()
 	if err := refuseBeforeGit(r); err != nil {
 		return Prepared{}, err
 	}

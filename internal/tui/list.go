@@ -1,5 +1,10 @@
 package tui
 
+import (
+	"slices"
+	"strings"
+)
+
 // rowLines is how many screen lines one PR takes in a list.
 const rowLines = 2
 
@@ -22,29 +27,24 @@ type cursor struct {
 
 // indexOf is the position of the selected PR. When that PR has left the
 // list, the selection goes to the first row.
-func indexOf(rows []listRow, pr int) int {
-	for i, row := range rows {
-		if row.pr == pr {
-			return i
-		}
-	}
-	return 0
+func indexOf(rows []int, pr int) int {
+	return max(slices.Index(rows, pr), 0)
 }
 
 // moved is the cursor after the selection moves by delta rows, stopping at
 // both ends.
-func moved(c cursor, rows []listRow, delta, height int) cursor {
+func moved(c cursor, rows []int, delta, height int) cursor {
 	return placed(c, rows, indexOf(rows, c.pr)+delta, height)
 }
 
 // placed is the cursor on the row at index, clamped to the list, scrolled
 // by the least that keeps both lines of that row on screen.
-func placed(c cursor, rows []listRow, index, height int) cursor {
+func placed(c cursor, rows []int, index, height int) cursor {
 	if len(rows) == 0 {
 		return cursor{}
 	}
 	index = min(max(index, 0), len(rows)-1)
-	return cursor{pr: rows[index].pr, offset: scrollTo(c.offset, index, len(rows), height)}
+	return cursor{pr: rows[index], offset: scrollTo(c.offset, index, len(rows), height)}
 }
 
 // scrollTo is the offset that shows the row at index, moved as little as
@@ -79,12 +79,12 @@ func rowAt(y, offset, rows int) (int, bool) {
 // listLines draws the list into exactly height lines of exactly width
 // columns. Both lines of the selected row are reversed across the pane.
 func listLines(rows []listRow, c cursor, width, height int) []string {
-	selected := indexOf(rows, c.pr)
+	blank := strings.Repeat(" ", width)
 	out := make([]string, 0, height)
 	for at := c.offset; len(out) < height; at++ {
 		index := at / rowLines
 		if index >= len(rows) {
-			out = append(out, fit(line{}, width).render(false))
+			out = append(out, blank)
 			continue
 		}
 		row := rows[index]
@@ -92,7 +92,7 @@ func listLines(rows []listRow, c cursor, width, height int) []string {
 		if at%rowLines == 1 {
 			content = row.sub
 		}
-		out = append(out, fit(content, width).render(index == selected))
+		out = append(out, fit(content, width).render(row.pr == c.pr))
 	}
 	return out
 }

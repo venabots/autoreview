@@ -57,8 +57,13 @@ func NeedsWork(pr mine.PR) bool {
 // babysits nothing.
 type State struct {
 	// all babysits every PR of yours, PRs opened later included.
-	all     bool
-	prs     map[int]bool
+	all bool
+	prs map[int]bool
+	// off is the PRs a person turned autofix off for. It holds while all is
+	// on, and Look never forgets one: GitHub's search can take a minute to
+	// show a PR that was just opened, and a PR turned off before then would
+	// be fixed when it appears.
+	off     map[int]bool
 	watches map[int]watch
 }
 
@@ -69,7 +74,8 @@ type Entry struct {
 	Streak int
 }
 
-// All says every PR of yours is babysat, PRs opened later included.
+// All says autofix is on for all your PRs, PRs opened later included, but
+// for the ones turned off by name. Covers answers for one PR.
 func (s State) All() bool {
 	return s.all
 }
@@ -77,7 +83,7 @@ func (s State) All() bool {
 // Babysat says the PR is babysat. A fork can read as babysat while all are
 // on, but Look never fixes it and Listed never shows it.
 func (s State) Babysat(pr int) bool {
-	return s.all || s.prs[pr]
+	return !s.off[pr] && (s.all || s.prs[pr])
 }
 
 // Any says something is babysat. The run must keep looking while it is, or
@@ -103,7 +109,7 @@ func (s State) Streak(pr int) int {
 // at once. A bot's PR is covered only when a person turned it on for that
 // PR. A PR from a fork is never covered: its branch is not on origin.
 func (s State) Covers(pr mine.PR) bool {
-	if pr.CrossRepo {
+	if pr.CrossRepo || s.off[pr.Number] {
 		return false
 	}
 	return s.prs[pr.Number] || (s.all && !pr.Bot)

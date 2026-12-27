@@ -16,6 +16,16 @@ func Path(env func(string) string) (path string, ok bool) {
 		}
 		return named, true
 	}
+	dir, ok := StateDir(env)
+	if !ok {
+		return "", false
+	}
+	return under(dir, "ledger.jsonl"), true
+}
+
+// StateDir is where autoreview keeps what outlives a run. ok is false when
+// there is no home to put it in.
+func StateDir(env func(string) string) (dir string, ok bool) {
 	state := env("XDG_STATE_HOME")
 	if state == "" {
 		home := env("HOME")
@@ -24,7 +34,7 @@ func Path(env func(string) string) (path string, ok bool) {
 		}
 		state = under(home, ".local/state")
 	}
-	return under(under(state, "autoreview"), "ledger.jsonl"), true
+	return under(state, "autoreview"), true
 }
 
 // under joins a name onto a directory the way v1 does. It does not clean the

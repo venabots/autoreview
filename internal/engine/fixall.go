@@ -10,7 +10,7 @@ import (
 	"github.com/venabots/autoreview/internal/words"
 )
 
-// FixAll is "F": one fix on each of your PRs that needs one now, an
+// FixAll selects the first eligible PR on each branch, an
 // approved one included, since a person pressed the key. Unlike autofix, it
 // does not come back.
 type FixAll struct{}
@@ -25,7 +25,7 @@ func (e *Engine) fixAll(w workers, r run) run {
 		e.journal(Noted{Text: "not fixing your PRs: " + why})
 		return r
 	}
-	busy := func(pr int) bool { return liveTask(r.tasks, pr) >= 0 }
+	busy := r.currentJobs().BusyForMaintenance(r.snap.Mine)
 	due := babysit.ToFix(r.snap.Mine, busy)
 	if len(due) == 0 {
 		e.journal(Noted{Text: "none of your PRs needs a fix now"})

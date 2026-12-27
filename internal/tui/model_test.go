@@ -62,6 +62,12 @@ type harness struct {
 	tabErr error
 	copied []string
 	cpErr  error
+	// earlier is the session EarlierSession finds, or "" for none, and
+	// sought is each PR it was asked about.
+	earlier      string
+	earlierOlder bool
+	earlierErr   error
+	sought       []int
 }
 
 func newModel(t *testing.T, w, h int) (Model, *harness) {
@@ -74,9 +80,13 @@ func newModel(t *testing.T, w, h int) (Model, *harness) {
 		},
 		OpenTab: func(_ context.Context, label, command string) (string, error) {
 			hs.tabs = append(hs.tabs, label+": "+command)
-			return "cmux", hs.tabErr
+			return "a new cmux tab", hs.tabErr
 		},
 		ResumeCommand: func(dir, reopen string) string { return "cd " + dir + " && " + reopen },
+		EarlierSession: func(_ context.Context, pr int) (string, bool, error) {
+			hs.sought = append(hs.sought, pr)
+			return hs.earlier, hs.earlierOlder, hs.earlierErr
+		},
 		Copy: func(_ context.Context, text string) error {
 			hs.copied = append(hs.copied, text)
 			return hs.cpErr
@@ -108,6 +118,8 @@ var keys = map[string]tea.KeyPressMsg{
 	"w":      {Code: 'w', Text: "w"},
 	"r":      {Code: 'r', Text: "r"},
 	"R":      {Code: 'r', Text: "R", Mod: tea.ModShift},
+	"F":      {Code: 'f', Text: "F", Mod: tea.ModShift},
+	"t":      {Code: 't', Text: "t"},
 	"f":      {Code: 'f', Text: "f"},
 	"l":      {Code: 'l', Text: "l"},
 	"/":      {Code: '/', Text: "/"},
@@ -166,7 +178,7 @@ func TestTheKeyNamesMatchWhatBubbleTeaSends(t *testing.T) {
 		"j": intentDown, "k": intentUp, "g": intentTop, "G": intentBottom, "down": intentDown,
 		"left": intentFirstTab, "right": intentSecondTab,
 		"o": intentOpen, "m": intentMouse, "q": intentQuit, "?": intentKeys, "x": intentStop, "z": intentNone, "w": intentWatch,
-		"r": intentResume, "R": intentReviewNow, "f": intentFocus, "l": intentLog, "enter": intentNone,
+		"r": intentResume, "R": intentReviewNow, "f": intentFix, "F": intentFocusOrFixAll, "t": intentNone, "l": intentLog, "enter": intentNone,
 		"/": intentFind, "8": intentFindNumber, "d": intentBots, "e": intentSettings,
 		"tab": intentSwitchTab, "esc": intentBack, "space": intentPageDown,
 		"ctrl+c": intentInterrupt, "ctrl+d": intentPageDown, "ctrl+u": intentPageUp, "ctrl+r": intentLookNow,

@@ -65,3 +65,25 @@ func TestTheVerdictLevelIsAnOptionOfTheSkillsThatGiveAVerdict(t *testing.T) {
 		}
 	}
 }
+
+// A repository's review may narrow the level a run gives a PR, and never
+// widen it: a review that allows every verdict must not give back the
+// approval that the person's settings took away.
+func TestARepositorysReviewNarrowsTheLevelAndNeverWidensIt(t *testing.T) {
+	all, approve, comment, request := VerdictsAll, VerdictsApproveOnly, VerdictsCommentOnly, VerdictsRequestChangesOnly
+	cases := []struct{ run, by, want Verdicts }{
+		{all, all, all},
+		{all, comment, comment},
+		{all, approve, approve},
+		{all, request, request},
+		{request, all, request},
+		{request, approve, comment},
+		{approve, request, comment},
+		{comment, all, comment},
+	}
+	for _, c := range cases {
+		if got := c.run.Narrowed(c.by); got != c.want {
+			t.Errorf("%s narrowed by %s = %s, want %s", c.run, c.by, got, c.want)
+		}
+	}
+}

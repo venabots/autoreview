@@ -8,14 +8,36 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
+
+	"time"
 )
 
 // repoLock lets one task at a time change the person's repo. Making a
 // worktree on a new branch writes .git/config, and git refuses a second
 // writer at once instead of waiting: two tasks that started together left
 // one of them with "could not lock config file" and no worktree.
-var repoLock sync.Mutex
+var repoLock = make(chan struct{}, 1)
+
+func lockRepo(ctx context.Context) error {
+	select {
+	case repoLock <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func unlockRepo() { <-repoLock }
+
+// ErrHeadChanged tells the engine that the listed head is unsafe to review.
+var ErrHeadChanged = errors.New("the branch changed on origin, refresh and confirm again")
+
+func (r Request) startAt(remote string) string {
+	if r.ExpectedHead != "" {
+		return r.ExpectedHead
+	}
+	return remote
+}
 
 // Prepare makes the worktree for a task on r.PR, or says why not. The error
 // is for the footer, so it names the PR, and it is a sentence a person
@@ -25,13 +47,18 @@ var repoLock sync.Mutex
 // take as an option, and nothing is fetched for a PR that would be refused
 // anyway.
 func Prepare(ctx context.Context, git Git, r Request) (Prepared, error) {
-	repoLock.Lock()
-	defer repoLock.Unlock()
+	if err := lockRepo(ctx); err != nil {
+		return Prepared{}, err
+	}
+	defer unlockRepo()
 	return prepare(ctx, git, r)
 }
 
 func prepare(ctx context.Context, git Git, r Request) (Prepared, error) {
 	if err := refuseBeforeGit(r); err != nil {
+		return Prepared{}, err
+	}
+	if err := ctx.Err(); err != nil {
 		return Prepared{}, err
 	}
 	if err := clearLeftover(ctx, git, r); err != nil {
@@ -40,6 +67,22 @@ func prepare(ctx context.Context, git Git, r Request) (Prepared, error) {
 	if err := fetch(ctx, git, r); err != nil {
 		return Prepared{}, err
 	}
+	if r.ExpectedHead != "" {
+		head, err := run(ctx, git, r.Root, "rev-parse", "--verify", "refs/remotes/origin/"+r.Branch)
+		if err != nil {
+			return Prepared{}, fmt.Errorf("could not verify the fetched commit: %w", err)
+		}
+		if head != r.ExpectedHead {
+			return Prepared{}, ErrHeadChanged
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return Prepared{}, err
+	}
+	return checkout(ctx, git, r)
+}
+
+func checkout(ctx context.Context, git Git, r Request) (Prepared, error) {
 	at, err := checkedOutAt(ctx, git, r.Root, r.Branch)
 	if err != nil {
 		return Prepared{}, err
@@ -52,7 +95,10 @@ func prepare(ctx context.Context, git Git, r Request) (Prepared, error) {
 	// checked out: the task pushes from origin, and your branch would then
 	// part from the PR.
 	if exists {
-		if _, err := run(ctx, git, r.Root, "merge-base", "--is-ancestor", local, remote); err != nil {
+		if _, err := run(ctx, git, r.Root, "merge-base", "--is-ancestor", local, r.startAt(remote)); err != nil {
+			if ctx.Err() != nil {
+				return Prepared{}, ctx.Err()
+			}
 			return Prepared{}, fmt.Errorf("your local branch %s has commits that are not on origin; push or move them first", r.Branch)
 		}
 	}
@@ -89,9 +135,15 @@ func borrowOrOwn(ctx context.Context, git Git, r Request, at, remote string) (Pr
 	if changes != "" || (tracked && upstream != remote) {
 		return create(ctx, git, r, ownBranch(r), remote, false, false)
 	}
+	if err := ctx.Err(); err != nil {
+		return Prepared{}, err
+	}
+	// Let a merge finish once it starts. Killing Git can leave an index lock.
+	local, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
 	yours := r
 	yours.Path = at
-	head, err := finishSetup(ctx, git, yours, remote, true, !tracked)
+	head, err := finishSetup(local, git, yours, remote, true, !tracked)
 	if err != nil {
 		return Prepared{}, fmt.Errorf("could not use your worktree of PR #%d at %s: %w", r.PR, at, err)
 	}
@@ -130,8 +182,11 @@ func fetch(ctx context.Context, git Git, r Request) error {
 	if err == nil {
 		return nil
 	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	why := err.Error()
-	if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.DeadlineExceeded) {
 		why = fmt.Sprintf("git fetch took longer than %ds", int(FetchTimeout.Seconds()))
 	}
 	return fmt.Errorf("could not fetch PR #%d's branch %s: %s", r.PR, r.Branch, why)
@@ -182,10 +237,20 @@ func judgeRecord(ctx context.Context, git Git, root, branch, path string) (strin
 // create adds the worktree on the local branch named local, and finishes
 // it. A hook can fail after the worktree is made; either way, nothing is
 // left behind that would refuse the next task on this PR.
-func create(ctx context.Context, git Git, r Request, local, remote string, existed, untracked bool) (Prepared, error) {
+func create(parent context.Context, git Git, r Request, local, remote string, existed, untracked bool) (Prepared, error) {
+	if err := parent.Err(); err != nil {
+		return Prepared{}, err
+	}
+	ctx, cancelWrite := context.WithTimeout(context.WithoutCancel(parent), 5*time.Minute)
+	defer cancelWrite()
 	var err error
 	if existed {
 		_, err = run(ctx, git, r.Root, "worktree", "add", "--quiet", r.Path, local)
+	} else if r.ExpectedHead != "" {
+		_, err = run(ctx, git, r.Root, "worktree", "add", "--quiet", "--no-track", "-b", local, r.Path, r.ExpectedHead)
+		if err == nil {
+			_, err = run(ctx, git, r.Path, "branch", "--quiet", "--set-upstream-to", remote)
+		}
 	} else {
 		_, err = run(ctx, git, r.Root, "worktree", "add", "--quiet", "--track", "-b", local, r.Path, remote)
 	}
@@ -196,7 +261,12 @@ func create(ctx context.Context, git Git, r Request, local, remote string, exist
 			return Prepared{Path: r.Path, Branch: local, Head: head, CreatedBranch: !existed, OwnBranch: local != r.Branch}, nil
 		}
 	}
-	undo(ctx, git, r, local, remote, !existed)
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	undo(cleanup, git, r, local, remote, !existed)
+	if exists(r.Path) {
+		err = fmt.Errorf("%w (check the remaining worktree at %s)", err, r.Path)
+	}
 	return Prepared{}, fmt.Errorf("could not make a worktree for PR #%d: %w", r.PR, err)
 }
 
@@ -205,7 +275,7 @@ func create(ctx context.Context, git Git, r Request, local, remote string, exist
 // ahead (checked before), so the merge only moves it forward.
 func finishSetup(ctx context.Context, git Git, r Request, remote string, existed, untracked bool) (string, error) {
 	if existed {
-		if _, err := run(ctx, git, r.Path, "merge", "--quiet", "--ff-only", remote); err != nil {
+		if _, err := run(ctx, git, r.Path, "merge", "--quiet", "--ff-only", r.startAt(remote)); err != nil {
 			return "", fmt.Errorf("could not bring %s up to origin: %w", r.Branch, err)
 		}
 		if untracked {

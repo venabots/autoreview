@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -85,7 +86,7 @@ func TestAnUnselectedLineKeepsEachSpansStyle(t *testing.T) {
 }
 
 func TestAnUnselectedLineKeepsAReverseItsStyleAskedFor(t *testing.T) {
-	got := line{styled(" Review 4 ", activeTab)}.render(false)
+	got := line{styled(" Review 4 ", boldReversedStyle)}.render(false)
 	if got != "\x1b[1;7m Review 4 \x1b[m" {
 		t.Errorf("the active tab is drawn as %q, want bold and reversed", got)
 	}
@@ -134,5 +135,22 @@ func TestTheShownTabIsHighlighted(t *testing.T) {
 	}
 	if got := bar(press(t, m, "tab")); !strings.Contains(got, "\x1b[1;7m Maintain 2 \x1b[m") || !strings.Contains(got, "\x1b[90m Review 4 \x1b[m") {
 		t.Errorf("after tab the bar is %q, want Maintain reversed and Review dim", got)
+	}
+}
+
+func TestSpansUseTheSameColorsAndWeightAsLipGloss(t *testing.T) {
+	for _, c := range []struct {
+		got  string
+		want lipgloss.Style
+	}{
+		{line{text("abc")}.render(false), lipgloss.NewStyle()},
+		{line{styled("abc", numberStyle)}.render(false), lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan)},
+		{line{styled("abc", headingStyle)}.render(false), lipgloss.NewStyle().Bold(true).Foreground(lipgloss.BrightBlack)},
+		{line{styled("abc", numberStyle)}.render(true), lipgloss.NewStyle().Bold(true).Reverse(true)},
+		{line{styled("abc", redStyle)}.render(true), lipgloss.NewStyle().Reverse(true)},
+	} {
+		if want := c.want.Render("abc"); c.got != want {
+			t.Errorf("rendered %q, want %q", c.got, want)
+		}
 	}
 }

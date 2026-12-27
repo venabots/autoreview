@@ -37,7 +37,7 @@ func field(name string, value word) line {
 	}
 }
 
-func note(s string, style lipgloss.Style) line {
+func note(s string, style spanStyle) line {
 	return line{styled(s, style)}
 }
 
@@ -62,7 +62,17 @@ func reviewDetail(row reviewRow, f facts, tail followed) []line {
 		note(byline(row), dimStyle),
 		{},
 	}
-	lines = append(lines, nowLines(row, f)...)
+	if row.failure != "" {
+		lines = append(lines, note(sanitize.Line(row.failure), redStyle))
+	}
+	if row.fix != nil {
+		lines = append(lines, taskLines(*row.fix, row.fixing(), f.now)...)
+	}
+	if canStopFix(row.fix) {
+		lines = append(lines, note("x x stops the fix", dimStyle))
+	} else if !row.fixing() && (row.job != nil || row.listed != nil) {
+		lines = append(lines, nowLines(row, f)...)
+	}
 	if row.running() && row.job.State == engine.JobRunning {
 		lines = append(lines, activityLines(*row.job, tail, f.now)...)
 	}
@@ -94,6 +104,9 @@ func nowLines(row reviewRow, f facts) []line {
 		if first := row.job.First; first != nil {
 			by += " after " + first.Orchestrator.Label() + " failed"
 		}
+		if named := words.RepoReview(row.job.Review); named != "" {
+			by += " · " + named
+		}
 		return []line{note(report.Progress(*row.job, f.now)+" · "+by, spinnerStyle), note("x x stops it", dimStyle)}
 	case row.job != nil && row.job.State == engine.JobQueued && row.job.First != nil:
 		return []line{note(fmt.Sprintf("queued · %s failed; waiting for a slot to retry with %s",
@@ -114,6 +127,9 @@ func nowLines(row reviewRow, f facts) []line {
 // lastReview is what the newest finished review of the PR found.
 func lastReview(job engine.Job, f facts) []line {
 	lines := []line{{styled("LAST REVIEW", headingStyle)}, field("result", resultWord(job))}
+	if named := words.RepoReview(job.Review); named != "" {
+		lines = append(lines, field("uses", word{"the " + named, plainStyle}))
+	}
 	if job.Error != "" {
 		lines = append(lines, field("error", word{sanitize.Line(job.Error), redStyle}))
 	}
@@ -129,7 +145,7 @@ func lastReview(job engine.Job, f facts) []line {
 	if job.Session != "" {
 		lines = append(lines,
 			field("session", word{job.Session, plainStyle}),
-			field("resume", word{"r opens it in a new tab, or run:", dimStyle}),
+			field("resume", word{"r opens it, or run:", dimStyle}),
 			note(strings.Repeat(" ", fieldWidth)+f.resumeCommand(f.root, job.Orchestrator.ReopenCommand(job.Session)), plainStyle),
 		)
 	}
@@ -249,7 +265,7 @@ func rebaseReason(row queue.Row) string {
 	return "waits for Dependabot to rebase it: " + why + ". Its next push is reviewed as usual"
 }
 
-func waitStyle(w queue.Wait) lipgloss.Style {
+func waitStyle(w queue.Wait) spanStyle {
 	switch w {
 	case queue.WaitChecks, queue.WaitStacked, queue.WaitRebase:
 		return yellowStyle

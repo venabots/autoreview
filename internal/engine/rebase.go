@@ -31,13 +31,13 @@ func (e *Engine) askRebases(w workers, r run) run {
 	if e.deps.Rebase == nil || !e.cfg.Review || !r.snap.Looked {
 		return r
 	}
-	asks := maps.Clone(r.asks)
+	asks := maps.Clone(r.snap.asks)
 	if asks == nil {
 		asks = map[int]queue.Ask{}
 	}
 	for _, row := range r.snap.Reviews {
 		pr := row.PR
-		if !rebase.Needs(pr) || slices.Contains(e.cfg.Only, pr.Number) || asks[pr.Number].Head == pr.Head {
+		if blockedByTask(r, row) || !rebase.Needs(pr) || slices.Contains(e.cfg.Only, pr.Number) || asks[pr.Number].Head == pr.Head {
 			continue
 		}
 		asks[pr.Number] = queue.Ask{Head: pr.Head, State: rebase.Checking}
@@ -47,7 +47,7 @@ func (e *Engine) askRebases(w workers, r run) run {
 			e.in.put(rebaseAnswered{pr: pr, state: state, err: err})
 		})
 	}
-	r.asks = asks
+	r.snap.asks = asks
 	return e.regate(r)
 }
 
@@ -55,12 +55,12 @@ func (e *Engine) askRebases(w workers, r run) run {
 // about a head the PR has left is dropped: the question for the new head
 // is asked at the look that found it.
 func (e *Engine) rebaseAnswered(r run, in rebaseAnswered) run {
-	if r.asks[in.pr.Number].Head != in.pr.Head {
+	if r.snap.asks[in.pr.Number].Head != in.pr.Head {
 		return r
 	}
-	asks := maps.Clone(r.asks)
+	asks := maps.Clone(r.snap.asks)
 	asks[in.pr.Number] = queue.Ask{Head: in.pr.Head, State: in.state}
-	r.asks = asks
+	r.snap.asks = asks
 	switch {
 	case in.err != nil:
 		e.journal(Noted{Text: fmt.Sprintf("could not ask Dependabot to rebase PR #%d, so it is treated as usual: %v", in.pr.Number, in.err)})
@@ -68,4 +68,13 @@ func (e *Engine) rebaseAnswered(r run, in rebaseAnswered) run {
 		e.journal(Noted{Text: words.RebaseNote(in.pr, in.state)})
 	}
 	return e.regate(r)
+}
+
+func (s Snapshot) checkingRebase(pr int, branch string) bool {
+	if s.asks[pr].State == rebase.Checking {
+		return true
+	}
+	return branch != "" && len(s.asks) > 0 && slices.ContainsFunc(s.Reviews, func(row queue.Row) bool {
+		return !row.PR.CrossRepo && row.PR.Branch == branch && s.asks[row.PR.Number].State == rebase.Checking
+	})
 }

@@ -33,11 +33,11 @@ func needsQuote(r rune) bool {
 	}
 }
 
-// ResumeCommand is the line a new tab runs to reopen a review: go to the
+// ResumeCommand is the line a new terminal runs to reopen a review: go to the
 // review's repo, then run reopen there.
 //
 // The `&&` is the guard. When the directory is gone, the review must not
-// open in whatever directory the new tab started in.
+// open in whatever directory the new terminal started in.
 //
 // dir is quoted here. reopen is a command line already, such as
 // "claude --resume <id>", and is used as it is.

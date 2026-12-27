@@ -30,7 +30,7 @@ func TestADisagreementCountsOnlyAgainstThePanelistThatWasOverruled(t *testing.T)
 			// Only codex raised the claim. The bullet names a defender
 			// first, so it is skipped, and claude is not debited.
 			"a disagreement credits the claimant, not the defender",
-			"### Disagreements\n- `src/a.ts:1` — claude (claude-opus-5) and opencode (glm-5.3) both read the path and found the guard sufficient. codex (gpt-5.5) rated it HIGH.",
+			"### Disagreements\n- `src/a.ts:1` — claude (claude-opus-5) and opencode (qwen3.7-max) both read the path and found the guard sufficient. codex (gpt-5.5) rated it HIGH.",
 			`[]`,
 		},
 		{

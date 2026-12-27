@@ -54,6 +54,14 @@ func sandbox(t *testing.T) (fixtures string) {
 	t.Setenv("HERDR_ENV", "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	// A socket's path has room for about a hundred bytes, and a test's own
+	// directory can use them all.
+	state, err := os.MkdirTemp("/tmp", "autoreview-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(state) })
+	t.Setenv("XDG_STATE_HOME", state)
 	// codex finds its skills under ~/.agents/skills, so the automatic
 	// fallback is codex, as on a machine with both agents set up.
 	for _, skill := range []string{"auto-review", "panel-review", "recheck-pr"} {

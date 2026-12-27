@@ -22,9 +22,17 @@ const maxLookFails = 3
 // once: a look that panicked answers with an error, because a look that
 // never answers would leave the run looking forever.
 func (e *Engine) look(w workers, r run) run {
+	before := r.snap.staleBranches
 	w.group.Go(func() {
-		listing, err := guarded(func() (prs.Listing, error) { return e.deps.List(w.ctx) })
-		e.in.put(listed{listing: listing, err: err})
+		var stale map[string]bool
+		listing, err := guarded(func() (prs.Listing, error) {
+			list, err := e.deps.List(w.ctx)
+			if err == nil {
+				stale = e.stillStale(w, list, before)
+			}
+			return list, err
+		})
+		e.in.put(listed{listing: listing, err: err, stale: stale})
 	})
 	r, asked := mineAsked(r)
 	bots := r.snap.MineBots
@@ -33,14 +41,16 @@ func (e *Engine) look(w workers, r run) run {
 		e.in.put(mineListed{seq: asked, list: list, err: err})
 	})
 	r.snap.Looking = true
-	r.snap.NextLookAt = time.Time{}
+	if !r.refreshOnly {
+		r.snap.NextLookAt = time.Time{}
+	}
 	r.pending = 2
 	return r
 }
 
 // lookNow starts a look at once. The timer is stopped, so the look it had
 // set does not follow this one; the look sets the next one when it ends.
-// A look under way already answers the ask.
+// A regular look answers a second request. LookNow promotes a post-fix refresh first.
 func (e *Engine) lookNow(w workers, r run) run {
 	if r.snap.Looking || r.snap.Phase == Stopping || r.snap.Phase == Done {
 		return r
@@ -71,6 +81,9 @@ func (e *Engine) withListing(r run, in listed) run {
 		return r
 	}
 	r.listing = in.listing
+	if !r.refreshAfterFix {
+		r.snap.staleBranches = in.stale
+	}
 	r.snap.Looked = true
 	r.snap.ListErr = ""
 	r.snap.Truncated = in.listing.Truncated
@@ -84,7 +97,7 @@ func (e *Engine) regate(r run) run {
 	if !r.snap.Looked {
 		return r
 	}
-	rows := queue.Rebasing(queue.Rows(r.listing, e.cfg.Gates, e.cfg.Only, r.track), r.asks)
+	rows := queue.Rebasing(queue.Rows(r.listing, e.cfg.Gates, e.cfg.Only, r.track), r.snap.asks)
 	r.snap.Reviews = queue.Gated(rows, r.track, e.policy(), time.Now())
 	return r
 }
@@ -96,6 +109,19 @@ func (e *Engine) afterLook(w workers, r run) run {
 		return r
 	}
 	r.snap.Looking = false
+	if r.refreshAfterFix {
+		r.refreshAfterFix = false
+		r.deferAutofix = r.snap.staleBranches
+		return e.lookNow(w, r)
+	}
+	r.deferAutofix = nil
+	if r.refreshOnly {
+		r.refreshOnly = false
+		if !r.snap.NextLookAt.IsZero() {
+			return e.lookIn(w, r, time.Until(r.snap.NextLookAt))
+		}
+		return e.schedule(w, r)
+	}
 	r.looks++
 	r.lookFails++
 	if r.snap.ListErr == "" {

@@ -27,6 +27,12 @@ func TestDetectPicksTheTerminalInV1Order(t *testing.T) {
 		{"Ghostty is macOS only", "linux", nil, map[string]string{"TERM_PROGRAM": "ghostty"}, None},
 		{"another terminal is none", "darwin", []string{"herdr", "cmux"}, map[string]string{"TERM_PROGRAM": "Apple_Terminal"}, None},
 		{"an empty environment is none", "darwin", nil, nil, None},
+		{"herdr-app wins over the Ghostty it draws with", "darwin", []string{"hc", "herdr-app"}, map[string]string{"HC_TERMINAL_ID": "t1", "TERM_PROGRAM": "ghostty"}, HerdrApp},
+		{"Herdr wins over herdr-app", "darwin", []string{"herdr", "hc", "herdr-app"}, map[string]string{"HERDR_ENV": "1", "HC_TERMINAL_ID": "t1"}, Herdr},
+		{"cmux wins over an hc terminal it was started from", "darwin", []string{"cmux", "hc", "herdr-app"}, map[string]string{"CMUX_SURFACE_ID": "surface:1", "HC_TERMINAL_ID": "t1"}, Cmux},
+		{"herdr-app needs hc", "darwin", []string{"herdr-app"}, map[string]string{"HC_TERMINAL_ID": "t1"}, None},
+		{"herdr-app needs its program", "darwin", []string{"hc"}, map[string]string{"HC_TERMINAL_ID": "t1"}, None},
+		{"an hc terminal is found on Linux too", "linux", []string{"hc", "herdr-app"}, map[string]string{"HC_TERMINAL_ID": "t1"}, HerdrApp},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -56,11 +62,31 @@ func TestATerminalIsNamedAsAMessageWritesIt(t *testing.T) {
 		{Herdr, "Herdr"},
 		{Cmux, "cmux"},
 		{Ghostty, "Ghostty"},
+		{HerdrApp, "Herdr"},
 		{Kind(99), ""},
 	}
 	for _, c := range cases {
 		if got := c.kind.Name(); got != c.want {
 			t.Errorf("Kind(%d).Name() = %q, want %q", c.kind, got, c.want)
+		}
+	}
+}
+
+func TestATerminalSaysWhereTheCommandOpened(t *testing.T) {
+	cases := []struct {
+		kind Kind
+		want string
+	}{
+		{None, ""},
+		{Herdr, "a new Herdr tab"},
+		{HerdrApp, "a Herdr peek"},
+		{Cmux, "a new cmux tab"},
+		{Ghostty, "a new Ghostty tab"},
+		{Kind(99), ""},
+	}
+	for _, c := range cases {
+		if got := c.kind.Place(); got != c.want {
+			t.Errorf("Kind(%d).Place() = %q, want %q", c.kind, got, c.want)
 		}
 	}
 }
@@ -86,23 +112,23 @@ func TestWithNoTerminalOpenRunsNothingAndSaysWhy(t *testing.T) {
 		want []string
 	}{
 		{
-			"the three terminals are named with what was found",
+			"the four terminals are named with what was found",
 			envOf("darwin", []string{"herdr", "cmux"}, map[string]string{"TERM_PROGRAM": "Apple_Terminal"}),
 			[]string{
 				"no terminal that can open a tab",
-				"Herdr, cmux, or Ghostty on macOS",
-				"HERDR_ENV=<unset> CMUX_SURFACE_ID=<unset> TERM_PROGRAM=Apple_Terminal",
+				"Herdr, cmux, herdr-app, or Ghostty on macOS",
+				"HERDR_ENV=<unset> CMUX_SURFACE_ID=<unset> HC_TERMINAL_ID=<unset> TERM_PROGRAM=Apple_Terminal",
 			},
 		},
 		{
 			"a variable with no program behind it is shown",
-			envOf("linux", nil, map[string]string{"HERDR_ENV": "1", "CMUX_SURFACE_ID": "surface:4"}),
-			[]string{"Herdr, cmux, or Ghostty on macOS", "HERDR_ENV=1 CMUX_SURFACE_ID=surface:4 TERM_PROGRAM=<unset>"},
+			envOf("linux", nil, map[string]string{"HERDR_ENV": "1", "HC_TERMINAL_ID": "t3", "CMUX_SURFACE_ID": "surface:4"}),
+			[]string{"Herdr, cmux, herdr-app, or Ghostty on macOS", "HERDR_ENV=1 CMUX_SURFACE_ID=surface:4 HC_TERMINAL_ID=t3 TERM_PROGRAM=<unset>"},
 		},
 		{
 			"Ghostty off macOS is told that it is macOS only",
 			envOf("linux", nil, map[string]string{"TERM_PROGRAM": "ghostty"}),
-			[]string{"no terminal that can open a tab", "Ghostty opens one on macOS only (AppleScript)", "Herdr", "cmux"},
+			[]string{"no terminal that can open a tab", "Ghostty opens one on macOS only (AppleScript)", "Herdr", "herdr-app", "cmux"},
 		},
 	}
 	for _, c := range cases {

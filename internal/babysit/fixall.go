@@ -12,9 +12,13 @@ import (
 // asked. A nil busy means no PR has a job.
 func ToFix(list []mine.PR, busy func(pr int) bool) []Due {
 	var out []Due
+	reserved := map[string]bool{}
 	for _, pr := range list {
-		if pr.CrossRepo || !NeedsWork(pr) || (busy != nil && busy(pr.Number)) {
+		if reserved[pr.Branch] || pr.CrossRepo || !NeedsWork(pr) || (busy != nil && busy(pr.Number)) {
 			continue
+		}
+		if pr.Branch != "" {
+			reserved[pr.Branch] = true
 		}
 		out = append(out, Due{PR: pr.Number, Kind: task.Fix})
 	}

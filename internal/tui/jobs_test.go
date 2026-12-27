@@ -107,11 +107,11 @@ func TestAFinishedReviewShowsWhatItFoundAndItsText(t *testing.T) {
 		"#6 Tidy the docs", "R reviews it again now",
 		"LAST REVIEW", "result    done", "verdict   commented", "risk      MEDIUM", "findings  1 should-fix",
 		"spent     4m00s · $0.42 · claude-fable-5", "session   "+sessionOf6,
-		"resume    r opens it in a new tab, or run:", "cd /sandbox/repo && claude --resume "+sessionOf6,
+		"resume    r opens it, or run:", "cd /sandbox/repo && claude --resume "+sessionOf6,
 		"not approved yet because:", "- [MEDIUM] (money, irreversible) src/pay.rs:88 — a retried checkout charges the card twice",
-		"REVIEW", "Overview", "The change adds a retry to the checkout.", "charges twice",
+		"REVIEW", "Overview", "retry", "charges twice",
 	)
-	wantNotOnScreen(t, m, "**retry**", "no review text at")
+	wantNotOnScreen(t, m, "no review text at")
 }
 
 func TestAReviewWhoseTextIsNotThereSaysWhereItWouldBe(t *testing.T) {
@@ -179,10 +179,10 @@ func typeText(t *testing.T, m Model, text string) Model {
 	return m
 }
 
-func TestFOpensAnEditorForTheFocus(t *testing.T) {
+func TestShiftFOnReviewOpensTheFocusEditor(t *testing.T) {
 	m, hs := reviewingModel(t, 150, 30)
 
-	m = press(t, m, "f")
+	m = press(t, m, "F")
 	footer := lastLine(m)
 	if !strings.HasPrefix(footer, "focus ") || !strings.Contains(footer, "enter to apply · esc to leave it") {
 		t.Fatalf("the footer is %q, want the focus editor", footer)
@@ -207,7 +207,7 @@ func TestFOpensAnEditorForTheFocus(t *testing.T) {
 // would drop it with no sign.
 func TestTextPastedIntoTheFocusEditorIsKept(t *testing.T) {
 	m, hs := reviewingModel(t, 150, 30)
-	m = press(t, m, "f")
+	m = press(t, m, "F")
 	m = send(m, tea.PasteMsg{Content: "the ledger migration"})
 	if footer := lastLine(m); !strings.HasPrefix(footer, "focus the ledger migration") {
 		t.Fatalf("the footer is %q, want the pasted words", footer)
@@ -237,7 +237,7 @@ func TestTheFocusEditorStartsFromTheFocusAsItIs(t *testing.T) {
 	m = send(m, snapshotMsg{snap: snap})
 	wantOnScreen(t, m, "· focus: the ledger")
 
-	m = typeText(t, press(t, m, "f"), " migration")
+	m = typeText(t, press(t, m, "F"), " migration")
 	if footer := lastLine(m); !strings.HasPrefix(footer, "focus the ledger migration") {
 		t.Errorf("the footer is %q, want the old focus with the new words after it", footer)
 	}
@@ -246,13 +246,13 @@ func TestTheFocusEditorStartsFromTheFocusAsItIs(t *testing.T) {
 func TestEscLeavesTheFocusAndABlankLineClearsIt(t *testing.T) {
 	m, hs := reviewingModel(t, 150, 30)
 
-	left := press(t, typeText(t, press(t, m, "f"), "nothing"), "esc")
+	left := press(t, typeText(t, press(t, m, "F"), "nothing"), "esc")
 	wantOnScreen(t, left, "the focus is unchanged")
 	if len(commands(hs)) != 0 {
 		t.Fatalf("esc sent the engine %v", commands(hs))
 	}
 
-	cleared := press(t, typeText(t, press(t, m, "f"), "  "), "enter")
+	cleared := press(t, typeText(t, press(t, m, "F"), "  "), "enter")
 	wantOnScreen(t, cleared, "the reviewers are told nothing in particular")
 	if got := commands(hs); len(got) != 1 || got[0] != (engine.SetFocus{}) {
 		t.Errorf("the engine was sent %v, want an empty focus", got)
@@ -261,7 +261,7 @@ func TestEscLeavesTheFocusAndABlankLineClearsIt(t *testing.T) {
 
 func TestAFocusAPromptCannotCarryKeepsTheEditorOpen(t *testing.T) {
 	m, hs := reviewingModel(t, 150, 30)
-	m = press(t, typeText(t, press(t, m, "f"), `\`), "enter")
+	m = press(t, typeText(t, press(t, m, "F"), `\`), "enter")
 	if len(commands(hs)) != 0 || !m.editing {
 		t.Errorf("a focus of one backslash was sent (%v) or the editor closed (%v)", commands(hs), !m.editing)
 	}
@@ -302,13 +302,13 @@ func TestLShowsTheRunLogAndFollowsIt(t *testing.T) {
 	wantOnScreen(t, press(t, m, "l"), "#9 Add retry logic")
 }
 
-func TestRReopensAFinishedReviewInANewTab(t *testing.T) {
+func TestRReopensAFinishedReview(t *testing.T) {
 	m, hs := reviewingModel(t, 150, 30)
 	m = press(t, m, "j", "j")
 
 	next, cmd := m.Update(keys["r"])
 	m = next.(Model)
-	wantOnScreen(t, m, "opening PR #6's review in a new tab")
+	wantOnScreen(t, m, "opening PR #6's review")
 	if cmd == nil {
 		t.Fatal("r started nothing")
 	}
@@ -329,8 +329,7 @@ func TestRSaysWhyThereIsNothingToResume(t *testing.T) {
 	m, hs := reviewingModel(t, 150, 30)
 
 	wantOnScreen(t, press(t, m, "r"), "PR #9 is being reviewed; resume it when the review ends")
-	wantOnScreen(t, press(t, m, "j", "r"), "PR #8 has no finished review to resume")
-	wantOnScreen(t, press(t, m, "G", "r"), "PR #5 has no finished review to resume")
+	wantOnScreen(t, press(t, m, "j", "r"), "PR #8 waits for its review; resume it when the review ends")
 
 	snap := reviewing(t)
 	snap.Earlier[0].Session = ""
@@ -348,7 +347,7 @@ func TestEveryFrameWithReviewsFillsTheScreenExactly(t *testing.T) {
 		m, _ := reviewingModel(t, size[0], size[1])
 		for name, state := range map[string]Model{
 			"the list": m, "a finished review": press(t, m, "j", "j"), "the log": press(t, m, "l"),
-			"the focus editor": typeText(t, press(t, m, "f"), "be strict about the migration"), "the keys": press(t, m, "?"),
+			"the focus editor": typeText(t, press(t, m, "F"), "be strict about the migration"), "the keys": press(t, m, "?"),
 			"the quit question": press(t, m, "q"), "the stop question": press(t, m, "x"),
 		} {
 			lines := strings.Split(state.View().Content, "\n")
@@ -381,7 +380,7 @@ func TestAReviewOfAPRThatLeftTheListIsStillShown(t *testing.T) {
 
 func TestInTheFocusEditorTheArrowsMoveTheCursorAndNotTheTab(t *testing.T) {
 	m, hs := reviewingModel(t, 150, 30)
-	m = typeText(t, press(t, m, "f"), "ab")
+	m = typeText(t, press(t, m, "F"), "ab")
 	m = press(t, m, "left")
 	m = typeText(t, m, "X")
 	if m.tab != tabReview {

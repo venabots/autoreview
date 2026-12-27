@@ -45,11 +45,11 @@ func TestFIsRefusedInTheViewWhenThereIsNothingToSend(t *testing.T) {
 	}
 }
 
-func TestFOnTheReviewTabSaysWhereItWorks(t *testing.T) {
+func TestShiftFOnReviewCannotStartABulkFix(t *testing.T) {
 	m, hs := newModel(t, 150, 30)
 	m = pressMine(t, m, "F")
 	if len(commands(hs)) != 0 {
 		t.Errorf("F sent %+v from the Review tab", commands(hs))
 	}
-	wantOnScreen(t, m, "work on the Maintain tab")
+	wantOnScreen(t, m, "enter to apply")
 }

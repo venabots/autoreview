@@ -10,7 +10,7 @@ import (
 
 var taskHeader = []string{"PR", "TASK", "RESULT", "BRANCH", "TIME", "SESSION"}
 
-// Tasks is the report of the tasks a run did on your own PRs: one aligned
+// Tasks is the report of the tasks a run did: one aligned
 // table, then each worktree that was kept and each PR a task says needs a
 // person, such as one to close. A task's columns are not a
 // review's: it has no verdict or findings, and what matters is whether it

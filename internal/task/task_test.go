@@ -72,7 +72,7 @@ func TestReadbackSaysWhetherTheHeadMoved(t *testing.T) {
 	}{
 		{"sha2", nil, "pushed", true},
 		{"sha1", nil, "nothing pushed", true},
-		{"", nil, "nothing pushed", true},
+		{"", nil, "unknown", false},
 		{"", errors.New("timed out"), "unknown", false},
 	}
 	for _, c := range cases {

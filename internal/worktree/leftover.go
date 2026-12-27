@@ -3,6 +3,7 @@ package worktree
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // heldWork is the work a task worktree holds that removing it would lose:
@@ -76,11 +77,16 @@ func clearLeftover(ctx context.Context, git Git, r Request) error {
 	if err != nil {
 		return fmt.Errorf("%s: git could not read its branch: %w", still, err)
 	}
-	if err := removeTree(ctx, git, r.Root, r.Path); err != nil {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	if err := removeTree(cleanup, git, r.Root, r.Path); err != nil {
 		return fmt.Errorf("%s: git could not remove it: %w", still, err)
 	}
 	if branch == ownBranch(r) {
-		_, _ = git(ctx, r.Root, "branch", "--quiet", "-d", branch)
+		_, _ = git(cleanup, r.Root, "branch", "--quiet", "-d", branch)
 	}
 	return nil
 }

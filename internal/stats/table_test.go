@@ -10,7 +10,7 @@ import (
 )
 
 func screenReport() report {
-	failing := cohort{key: key{"opencode", "glm-5.3"}, runs: 6, answered: 1, failed: 5}
+	failing := cohort{key: key{"opencode", "qwen3.7-max"}, runs: 6, answered: 1, failed: 5}
 	flaky := cohort{key: key{"opencode", "grok-4.6"}, runs: 20, answered: 14, failed: 6}
 	silent := cohort{key: key{"gemini", "unknown"}, runs: 2}
 	proven := testCohort()
@@ -21,7 +21,7 @@ func screenReport() report {
 			decisions: map[string]int{"commented": 8, "approved": 4},
 		},
 		cohorts:   []cohort{proven, flaky, failing, silent},
-		attention: []string{"glm-5.3 on opencode answered 1 of 6 launches"},
+		attention: []string{"qwen3.7-max on opencode answered 1 of 6 launches"},
 		ledger:    "/l/ledger.jsonl",
 	}
 }
@@ -77,7 +77,7 @@ func TestTheScreenColorsWhatNeedsALook(t *testing.T) {
 		{"a proven sample is green", s.good.Render("proven")},
 		{"an emerging sample is yellow", s.warn.Render("emerging")},
 		{"a thin sample is dim", s.dim.Render("thin")},
-		{"the attention line is yellow", s.warn.Render("needs attention: glm-5.3 on opencode answered 1 of 6 launches")},
+		{"the attention line is yellow", s.warn.Render("needs attention: qwen3.7-max on opencode answered 1 of 6 launches")},
 		{"the other footer lines are dim", s.dim.Render("ledger: /l/ledger.jsonl")},
 	}
 	for _, c := range cases {

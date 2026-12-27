@@ -31,6 +31,7 @@ type trees struct {
 	hold       chan struct{}
 	kept       string
 	pushed     string
+	remoteHead string
 	readFails  bool
 	missing    string
 	// own makes each worktree on a branch of the run's own, and borrow
@@ -91,17 +92,8 @@ func (f *trees) deps(d *Deps) {
 		f.released = append(f.released, p.Path)
 		return f.kept, nil
 	}
-	d.Pushed = func(context.Context, int, string) (string, bool) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		if f.readFails {
-			return "unknown", false
-		}
-		if f.pushed == "" {
-			return "pushed", true
-		}
-		return f.pushed, true
-	}
+	d.OriginHeads = f.originHeads
+	d.Pushed = f.readback
 	d.TaskRefusal = func(task.Kind) string { return f.missing }
 }
 
@@ -305,12 +297,12 @@ func TestQuitStopsATaskAndGivesBackEveryWorktree(t *testing.T) {
 		b := newBench(t, held(setup{jobs: 1, deps: f.deps, reviewer: rev}))
 		b.eng.Do(fixOf(4))
 		synctest.Wait()
-		b.eng.Do(fixOf(5))
+		b.eng.Do(RunTask{Request: task.Request{PR: 5, Kind: task.Fix, Branch: "me/work-5"}})
 		synctest.Wait()
 		f.mu.Lock()
 		f.hold = release
 		f.mu.Unlock()
-		b.eng.Do(fixOf(6))
+		b.eng.Do(RunTask{Request: task.Request{PR: 6, Kind: task.Fix, Branch: "me/work-6"}})
 		synctest.Wait()
 
 		b.eng.Do(Quit{})

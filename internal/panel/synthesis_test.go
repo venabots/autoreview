@@ -108,15 +108,15 @@ func TestAReportCannotForgeTheStructureAroundIt(t *testing.T) {
 func TestAFailedPanelistIsNamedAndDiscounted(t *testing.T) {
 	outcomes := []Outcome{
 		answered("codex", "gpt-5", "Model: gpt-5\n- [HIGH] a.rs:1 — bug", ""),
-		answered("opencode", "glm-5.3", "", "timed out"),
+		answered("opencode", "qwen3.7-max", "", "timed out"),
 	}
 	p := SynthesisPrompt(diffTarget("uncommitted changes on main", "d"), outcomes, "")
-	for _, want := range []string{"- Panelists: 1 of 2 returned a review", "Do not count them toward consensus", "- opencode (glm-5.3): timed out"} {
+	for _, want := range []string{"- Panelists: 1 of 2 returned a review", "Do not count them toward consensus", "- opencode (qwen3.7-max): timed out"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("the prompt lacks %q", want)
 		}
 	}
-	if strings.Contains(p, "### opencode / glm-5.3\n") {
+	if strings.Contains(p, "### opencode / qwen3.7-max\n") {
 		t.Error("a panelist with no report has a report section")
 	}
 }

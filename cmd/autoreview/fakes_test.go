@@ -60,6 +60,8 @@ func fakeGh(args []string) int {
 		return serve(dir, "bots.json")
 	case strings.HasPrefix(joined, "api graphql ") && strings.Contains(joined, "search("):
 		return serve(dir, "mine.json")
+	case strings.HasPrefix(joined, "api graphql ") && strings.Contains(joined, "... on Blob"):
+		return textsAt(dir, args)
 	case strings.HasPrefix(joined, "api graphql ") && strings.Contains(joined, "target { oid }"):
 		// The default branch, which the risk check reads its files at.
 		fmt.Printf(`{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":%q}}}}}`+"\n", fakeTrustedCommit)
@@ -84,6 +86,8 @@ func fakeGh(args []string) int {
 		return 0
 	case strings.HasPrefix(joined, "api --method GET -H Accept: application/vnd.github.raw repos/acme/widgets/contents/"):
 		return fileAt(dir, args)
+	case strings.HasPrefix(joined, "api --method GET repos/acme/widgets/contents/"):
+		return dirAt(dir, args)
 	case strings.HasPrefix(joined, "api --paginate repos/acme/widgets/pulls/") && strings.Contains(joined, "/files?"):
 		// The PR's changed files, as tab-separated name and old name: none
 		// unless the test wrote them.
@@ -126,6 +130,59 @@ func fileAt(dir string, args []string) int {
 		return 1
 	}
 	return serve(dir, file)
+}
+
+// textsAt is many files of the repository in one answer, each asked for as
+// alias=ref:path: the text the test wrote under $FAKE_GH_DIR/at/<ref>, or
+// GitHub's null.
+func textsAt(dir string, args []string) int {
+	found := map[string]any{}
+	for _, arg := range args {
+		alias, expression, _ := strings.Cut(arg, "=")
+		ref, path, isPath := strings.Cut(expression, ":")
+		if !isPath || alias == "query" {
+			continue
+		}
+		found[alias] = nil
+		if raw, err := os.ReadFile(filepath.Join(dir, "at", ref, path)); err == nil {
+			found[alias] = map[string]any{"text": string(raw), "isTruncated": false}
+		}
+	}
+	out, err := json.Marshal(map[string]any{"data": map[string]any{"repository": found}})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Println(string(out))
+	return 0
+}
+
+// dirAt is a directory of the repository as one ref has it, one entry to a
+// line as name and type: the one the test wrote under
+// $FAKE_GH_DIR/at/<ref>, or GitHub's 404.
+func dirAt(dir string, args []string) int {
+	if os.Getenv("FAKE_GH_DIRS_DOWN") != "" {
+		fmt.Fprintln(os.Stderr, "gh: Server Error (HTTP 503)")
+		return 1
+	}
+	path := strings.TrimPrefix(args[3], "repos/acme/widgets/contents/")
+	ref := ""
+	if len(args) >= 6 && args[4] == "-f" {
+		ref = strings.TrimPrefix(args[5], "ref=")
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "at", ref, path))
+	if ref == "" || err != nil {
+		fmt.Fprintln(os.Stderr, "gh: Not Found (HTTP 404)")
+		return 1
+	}
+	for _, entry := range entries {
+		kind := "file"
+		if entry.IsDir() {
+			kind = "dir"
+		}
+		fmt.Printf("%s\t%s\n", entry.Name(), kind)
+	}
+	return 0
 }
 
 // latestReviews is what GitHub says landed on a PR: the review named for it

@@ -52,6 +52,7 @@ func answering() *recorder {
 	return &recorder{replies: map[string]reply{
 		"herdr tab":        {out: `{"result":{"root_pane":{"pane_id":"pane-7"}}}` + "\n"},
 		"cmux new-surface": {out: "surface:1\n"},
+		"hc run":           {out: `{"address":"t7","agent":"sh","cwd":"/src/app","state":"live","turn":0}` + "\n"},
 	}}
 }
 

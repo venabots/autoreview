@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/venabots/autoreview/internal/cli"
 	"github.com/venabots/autoreview/internal/clipboard"
+	"github.com/venabots/autoreview/internal/control"
 	"github.com/venabots/autoreview/internal/engine"
 	"github.com/venabots/autoreview/internal/gh"
 	"github.com/venabots/autoreview/internal/mine"
@@ -55,6 +57,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) > 0 && args[0] == cli.Doctor {
 		return runDoctor(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && slices.Contains(control.Commands, args[0]) {
+		return runControl(args, stdout, stderr)
 	}
 
 	// The flags are read once, with the settings file, so a check that joins
@@ -220,8 +225,8 @@ func git(ctx context.Context, args ...string) ([]byte, error) {
 }
 
 // actions is what the view can do outside itself: open a PR in the
-// browser, reopen a review in a new terminal tab, and open the settings
-// file in the person's editor.
+// browser, find and reopen a review in a new terminal, and open the
+// settings file in the person's editor.
 func actions(rc repo.Context) tui.Actions {
 	return tui.Actions{
 		Open: func(ctx context.Context, pr int) error {
@@ -231,11 +236,11 @@ func actions(rc repo.Context) tui.Actions {
 			return err
 		},
 		OpenTab: func(ctx context.Context, label, command string) (string, error) {
-			kind, err := term.Open(ctx, term.Exec, term.OSEnv(), label, command)
-			return kind.Name(), err
+			return term.Opened(term.Open(ctx, term.Exec, term.OSEnv(), label, command))
 		},
-		ResumeCommand: term.ResumeCommand,
-		Transcript:    session.StoreIn(session.ConfigDir(os.Getenv)).Transcript,
+		ResumeCommand:  term.ResumeCommand,
+		EarlierSession: earlierSession(rc, os.Getenv, session.InUse),
+		Transcript:     session.StoreIn(session.ConfigDir(os.Getenv)).Transcript,
 		Copy: func(ctx context.Context, text string) error {
 			return clipboard.Copy(ctx, exec.LookPath, os.Getenv, clipboard.Exec, text)
 		},

@@ -355,3 +355,34 @@ func TestAFailedReadOfYourPRsIsANoteAndKeepsTheLastList(t *testing.T) {
 		<-b.results
 	})
 }
+
+func TestABranchUnderReviewFixDoesNotSpendAnAutofixAttempt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g, m, f := newGithub(9), &mineList{}, &trees{remoteHead: "sha2"}
+		target := teammate(g, 9)
+		p := threaded(4)
+		p.Branch = target.Branch
+		m.set(p)
+		b := newBench(t, held(setup{list: g.list, deps: m.deps(f), jobs: 2}))
+		b.eng.Do(target)
+		synctest.Wait()
+		b.eng.Do(Babysit{Change: babysit.All(true)})
+		synctest.Wait()
+		if b.eng.Snapshot().NotStarted[4] != "" || slices.Contains(b.reviewer.started(), 4) {
+			t.Error("autofix ran on a busy branch")
+		}
+		g.set(9, func(p *prs.PR) { p.Head = "sha2" })
+		b.reviewer.finish(t, 9, 0, "done")
+		synctest.Wait()
+		if slices.Contains(b.reviewer.started(), 4) {
+			t.Error("the immediate refresh ran autofix")
+		}
+		b.eng.Do(LookNow{})
+		synctest.Wait()
+		if !slices.Contains(b.reviewer.started(), 4) {
+			t.Error("autofix lost its attempt")
+		}
+		b.eng.Do(Quit{})
+		<-b.results
+	})
+}

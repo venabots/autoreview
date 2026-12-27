@@ -121,10 +121,12 @@ func TestTextFromAPRReachesTheTerminalAsOneArgument(t *testing.T) {
 	cases := []struct {
 		name string
 		env  Env
-		// labelled is false for Ghostty, which has no way to name a tab.
+		// labelled is false for Ghostty and herdr-app, which have no way
+		// to name a tab.
 		labelled bool
 	}{
 		{"Herdr", inHerdr(), true},
+		{"herdr-app", inHerdrApp(), false},
 		{"cmux", inCmux(), true},
 		{"Ghostty", inGhostty(), false},
 	}

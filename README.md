@@ -76,7 +76,8 @@ upgrade those too (see [Review skills](#review-skills)).
   Move the command to `$AUTOREVIEW_CMD`, or unset the variable.
 - In the view, `w` no longer stops the autofix of your own PRs. `a` and `A` do
   that. Babysitting is now called autofix, on `a` and `A` in place of `b` and
-  `B`. `F` fixes all your PRs once. `c` and `u` are gone: `f` does both.
+  `B`. `F` fixes the first eligible PR on each branch.
+  `f` replaces both `c` and `u`.
 - The ledger and the review sessions carry over. `autoreview stats` reads the
   same file, and `--continue` finds the sessions 0.24 made.
 
@@ -97,10 +98,25 @@ for each head, and reviews the PR Dependabot pushes next.
 | Key   | What it does                                            |
 | ----- | ------------------------------------------------------- |
 | `R`   | Review the selected PR now, whatever holds it           |
-| `x x` | Stop the selected review. The first `x` asks            |
-| `r`   | Reopen a finished review in a new terminal tab          |
-| `f`   | Type what the reviewers look at in this run (the focus) |
+| `x x` | Stop the selected review or fix. The first `x` asks     |
+| `f`   | Fix another author's PR once after confirmation         |
+| `r`   | Reopen the PR's last review in a new terminal tab       |
+| `F`   | Type what the reviewers look at in this run (the focus) |
 | `w`   | Stop or start watching for new work                     |
+
+`r` reopens the review from this run. For a PR that this run did not
+review, `r` finds the last review from an earlier run in the ledger. It
+opens the newest review that ran in this checkout with claude. If a newer
+review ran with codex or in another checkout, the message says that the
+review it opened is older. If another process has the session open, `r`
+opens nothing.
+
+On Review, press `f` to check the author and branch. Press `f` again
+to run `babysit-pr` once. It can push changes and answer review comments.
+Press `esc` to cancel. After confirmation, `x x` stops a waiting or running fix.
+The PR stays on Review with its original author.
+This action leaves autofix unchanged. It requires a branch in this repo,
+a finished or idle review, and a run that allows posting.
 
 **Maintain** lists your own open PRs and what blocks each one: conflicts, failing
 CI, requested changes, open threads. An approved PR reads `approved`, with the
@@ -110,13 +126,18 @@ yours, so you can fix the bumps that break the build: Dependabot never does.
 | Key   | What it does                                                     |
 | ----- | ---------------------------------------------------------------- |
 | `f`   | Fix the selected PR once: conflicts, comments and CI             |
-| `F`   | Fix each PR on the tab that needs it, once                       |
-| `a`   | Autofix the PR: fix it again each time it changes and needs it   |
+| `F`   | Fix each PR that needs work, one PR per branch                   |
+| `a`   | Autofix the PR: fix it again each time it changes and needs it.  |
+|       | Off for one PR stays off in later runs                           |
 | `A`   | Autofix all your PRs, and any you open later. On at the start    |
 | `r`   | Reopen the last task in its worktree, if it was kept or is yours |
 | `x x` | Stop the running task. The first `x` asks                        |
 | `d`   | Show Dependabot's PRs too, or hide them. Off at the start. `A`   |
 |       | leaves their autofix off: `a` turns it on for one                |
+
+If several PRs share a branch, `F` fixes the first eligible PR on that branch.
+After the fix ends, check the other PRs for unresolved comments.
+Use `f` to fix a specific PR.
 
 On either tab, press `Q` to ask a private question about the selected PR.
 Press `enter` to send it or `esc` to cancel. The configured agent gets
@@ -152,11 +173,14 @@ first.
 
 `f` runs once. It merges the base in, answers the review comments and fixes
 failing CI, in that order, and skips each step that has nothing to do. `F` does
-the same for each of your PRs that needs it. `a` and `A` are the loop: at each
-look, an autofixed PR that needs work and has changed gets the same fix as `f`.
+the same for the first eligible PR on each branch. With `a` and `A`, autofix
+checks each PR again and runs `f` when the PR changes and needs work.
 
 Autofix is on for all your PRs when the view opens, as watching is. Press `A` to
-turn it off, or `a` to turn it off for one PR. `--once` opens the view with
+turn it off, or `a` to turn it off for one PR. A PR you turn off with `a` stays
+off when the view opens again, and the others stay on, PRs you open later
+included. To do it [from another terminal](#from-another-terminal), run
+`autoreview autofix off 123`. `--once` opens the view with
 autofix off, and `--no-post` refuses it.
 
 While a task runs, its row says so. When it ends, the footer says how, and the
@@ -338,6 +362,91 @@ autoreview. What keeps a PR's author out of the script is that it is read from
 the default branch, and out of what the script reads, that it reads it at
 `$AUTOREVIEW_TRUSTED_REF`.
 
+**Repository reviews.** A plain code review asks the wrong questions of an
+architecture decision record or a migration. A repository can define its own
+reviews: one file for each, in `.autoreview/reviews/` on its default branch.
+
+```markdown
++++
+paths = ["docs/adr/**", "docs/decisions/**"]
+verdicts = "request-changes-only"
++++
+
+## ADR review
+
+Judge the decision, not the prose. ...
+```
+
+- The file name is the review's name: `adr.md` is the `adr` review. Use lower
+  case letters, digits and `-`. A `README.md` in the directory is not a review.
+- `paths` is the globs the review covers, from the repository root. `*` matches
+  inside one directory, and `**` matches any number of directories. A glob that
+  starts with `!` takes paths out.
+- `verdicts` is optional. It takes the values of `review.verdicts`. It narrows
+  the level that the settings give the PR, and never widens it. Without it, the
+  review gives the verdicts it would give anyway.
+- The body is what the reviewers look for. Every panelist reads it after the
+  focus, and the synthesis reads it too. They get it as input, not as
+  instructions: it can add a check, and say that style does not matter, but it
+  cannot drop a defect, lower a severity or a risk, or set the verdict. That
+  asks a model to obey, and does not force it to. What code enforces is that the
+  text comes from the default branch, and that `verdicts` only narrows.
+
+A PR gets a review's prompt only when the review covers every path the PR
+changes, and the old path of a rename too. A PR that changes an ADR and code
+gets the standard prompt, so one ADR file cannot soften the review of the code
+beside it. A PR that no review covers gets the standard review. The `verdicts`
+of a review apply when it covers any path the PR changes: a migration that ships
+with its model code gets the standard prompt, and the migration review's level
+still holds. The log says which review narrowed the level.
+
+The run reads the reviews at the commit the default branch is at, once for each
+head of each PR, as it reads the risk script. A PR cannot change the review it
+is judged by, and a PR that edits `.autoreview/reviews` is judged by the copy
+before it. A mistake in a review file, two reviews that cover one PR, or a
+directory that GitHub does not serve give the standard review without the
+approval, and the log says why. Before a run starts in a repository that defines
+reviews, it refuses an installed copy of `auto-review`, `recheck-pr` or
+`panel-review` that does not know `--review-file`, or a copy of `auto-review` or
+`recheck-pr` that does not know each `--verdicts` level. It does the same when it
+cannot ask GitHub for the reviews at the start. When a repository adds a review
+while the run watches and a copy is stale, each PR that review covers waits for a
+person to approve it.
+
+[`docs/reviews/`](docs/reviews) has four reviews to copy: `adr`, `docs`,
+`migration` and `infra`. Their globs do not overlap. Edit them to fit the
+repository.
+
+**`REVIEW.md` files.** A directory can say what matters in its own code. Put a
+`REVIEW.md` in it, as plain Markdown with no header:
+
+- It covers every path under its directory. One at the repository root covers
+  every path.
+- A PR's reviewers get each `REVIEW.md` that covers a path the PR changes, the
+  old path of a rename too. They come in order from the root down, each under a
+  heading that names the paths it covers. They add to each other, and none
+  replaces another.
+- They go with whichever review the PR gets, after the body of a repository
+  review, and to the reviewers as the same kind of input: they can add a check,
+  and cannot drop a defect, lower a risk or set the verdict. To narrow the
+  verdicts, use `.autoreview/reviews`.
+- A `Risk script:` line is left out of what the reviewers get. Only the root file
+  can name a risk script.
+- They are read at the same default-branch commit as the reviews, never from the
+  PR or its base. A symbolic link is not followed.
+- One file holds 32 KiB at most, and the files for one PR 64 KiB together. Over
+  a limit, or when GitHub does not serve the files or the list of the PR's paths,
+  the PR gets the standard review without the approval, and the log says why.
+  GitHub lists at most 3,000 changed files, so a larger PR is held too.
+
+A `REVIEW.md` at the root counts as a review of the repository's own when a run
+checks the installed copies of the skills at its start. One in a directory does
+not: with a stale copy, each PR that it covers waits for a person to approve it.
+
+Panelists work in a checkout of the PR. They are told that a `REVIEW.md` there is
+part of the change. Their own programs still load the checkout's `AGENTS.md` and
+`CLAUDE.md`, which the PR can change.
+
 **Panel models.** A review hands `panel.panelists` to `panel-review` through
 `$PANEL_REVIEW_PANELISTS`, unless you set that variable yourself. Name at least
 2, because `auto-review` approves only when several models review. With codex as
@@ -391,6 +500,31 @@ The keys on the Maintain tab run two skills that are not in this repo:
 `babysit-pr` and `sync-main`. `babysit-pr` calls `pr-comment-handler` and
 `fix-ci` in turn. They carry your own setup, so you install your own. A key
 whose skill is missing says so and starts nothing.
+
+## From another terminal
+
+These commands control the autoreview that is open for the same repository on
+this machine. A coding agent can run them too: when a session opens a PR and
+wants to keep it, it runs `autoreview autofix off` with the PR number.
+
+```sh
+autoreview autofix off 123     # leave this PR alone, and stop its autofix now
+autoreview autofix on 123      # autofix it again
+autoreview autofix off all     # every PR of yours, while the view is open
+autoreview fix 123             # fix your PR once
+autoreview review 123          # review a PR now, whatever holds it
+autoreview stop 123            # stop the review or fix that is running
+autoreview status              # what is running, and what autofix covers
+autoreview status --json       # the same, for a script
+```
+
+`autofix off 123` does not need autoreview to be open, and it lasts: a view that
+opens later leaves the PR alone too, until `autofix on 123` or `a`. It stops only
+a fix that autofix started. `stop` stops a fix that a person started. Each
+command exits 0 only when it did what you asked, and says why when it did not.
+
+A run that started before you upgraded does not answer. Quit it and start it
+again.
 
 ## Without a terminal
 
@@ -476,25 +610,27 @@ autoreview doctor --no-probe   # read the ledger only; spends nothing
 - `pgrep`, which stops a session being resumed while another process holds it.
   It is standard on macOS, and in `procps` on Linux.
 - For `r`: [Herdr](https://herdr.dev), [cmux](https://cmux.io) or
-  [Ghostty](https://ghostty.org) on macOS, to open the new tab.
+  [Ghostty](https://ghostty.org) on macOS, to open the new tab. In the
+  herdr-app window, `r` runs the session in a new herdr-core terminal and
+  shows it over your tab. Keep it as a tab or close it there.
 
 ## Troubleshooting
 
-| You see                                   | Cause and fix                                                                                                                                                                                                                            |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `note: ... shadow the staged copies`      | Your installed skills run, not the built-in ones. They can be older. Delete them, or link them to a checkout.                                                                                                                            |
-| `fallback: none (codex is not installed)` | There is no second provider to retry a failed review. Install `codex` (or `claude`).                                                                                                                                                     |
-| `You've hit your session limit`           | The provider hit a usage limit. The fallback retries the review once under the other provider.                                                                                                                                           |
-| A PR is not reviewed                      | Its CI is failing or pending, it sits on another open PR, or nothing changed since your last review. `--skip-wait-for-ci` and `--stacked` remove the first two holds.                                                                    |
-| VERDICT says `changes requested`          | A finding above LOW held up. A branch that requires reviews cannot merge until a later pass approves, which happens when the author fixes or explains every finding.                                                                     |
+| You see                                   | Cause and fix                                                                                                                                                                                                                                                                          |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `note: ... shadow the staged copies`      | Your installed skills run, not the built-in ones. They can be older. Delete them, or link them to a checkout.                                                                                                                                                                          |
+| `fallback: none (codex is not installed)` | There is no second provider to retry a failed review. Install `codex` (or `claude`).                                                                                                                                                                                                   |
+| `You've hit your session limit`           | The provider hit a usage limit. The fallback retries the review once under the other provider.                                                                                                                                                                                         |
+| A PR is not reviewed                      | Its CI is failing or pending, it sits on another open PR, or nothing changed since your last review. `--skip-wait-for-ci` and `--stacked` remove the first two holds.                                                                                                                  |
+| VERDICT says `changes requested`          | A finding above LOW held up. A branch that requires reviews cannot merge until a later pass approves, which happens when the author fixes or explains every finding.                                                                                                                   |
 | VERDICT says `commented`                  | No decision: fewer than 75% of the panel answered (often one provider is down), or the author pushed during the review (a clean merge of the base does not count). The first line of the review on the PR says why. The PR is reviewed again after its rest, at most 3 times in a run. |
-| VERDICT says `nothing posted`             | The review finished with nothing to submit, or GitHub has no record of a submission. It is not a rejection.                                                                                                                              |
-| A codex run refuses to start              | The skills are not in `~/.agents/skills/`. See [Review skills](#review-skills).                                                                                                                                                          |
-| A Maintain key says a skill is missing    | `babysit-pr` or `sync-main` is not installed where your orchestrator looks. See [Review skills](#review-skills).                                                                                                                         |
-| A task says the PR is from a fork         | Its branch is not on `origin`, so no worktree can be made for it here.                                                                                                                                                                   |
-| You cannot select text in the view        | Drag in the right pane to copy its text. For any other text, press `m` to give the mouse back to the terminal.                                                                                                                           |
-| `--continue` reviews fresh                | Another process still holds that session.                                                                                                                                                                                                |
-| You need to know why a review failed      | Read `pr-N.log` in the logs directory the run prints. In the view, press `l`.                                                                                                                                                            |
+| VERDICT says `nothing posted`             | The review finished with nothing to submit, or GitHub has no record of a submission. It is not a rejection.                                                                                                                                                                            |
+| A codex run refuses to start              | The skills are not in `~/.agents/skills/`. See [Review skills](#review-skills).                                                                                                                                                                                                        |
+| A Maintain key says a skill is missing    | `babysit-pr` or `sync-main` is not installed where your orchestrator looks. See [Review skills](#review-skills).                                                                                                                                                                       |
+| A task says the PR is from a fork         | Its branch is not on `origin`, so no worktree can be made for it here.                                                                                                                                                                                                                 |
+| You cannot select text in the view        | Drag in the right pane to copy its text. For any other text, press `m` to give the mouse back to the terminal.                                                                                                                                                                         |
+| `--continue` reviews fresh                | Another process still holds that session.                                                                                                                                                                                                                                              |
+| You need to know why a review failed      | Read `pr-N.log` in the logs directory the run prints. In the view, press `l`.                                                                                                                                                                                                          |
 
 ## Try it without a real review
 
@@ -516,6 +652,14 @@ cd autoreview && go build -o autoreview ./cmd/autoreview
 
 The binary is self-contained: the review skills and the panel prompts are built
 in.
+
+For a smaller binary, build with the `compact` tag. The review pane shows
+the Markdown source with line wrapping. This build omits the Markdown
+renderer and syntax highlighting. The reviews posted to GitHub stay the same.
+
+```sh
+go build -tags compact -ldflags="-s -w" -o autoreview ./cmd/autoreview
+```
 
 ## Develop
 

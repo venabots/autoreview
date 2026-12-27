@@ -18,6 +18,9 @@ Usage: autoreview [PR ...] [--watch[=MINUTES]] [--babysit[=MINUTES]] [--once]
                   (ask for the settings and write them; see Settings below)
        autoreview doctor [--since WHEN] [--no-probe]
                   (is the panel answering; see autoreview doctor --help)
+       autoreview autofix on|off PR ... | fix PR ... | review PR ... | stop PR ...
+       autoreview status [--json]
+                  (control the open view; see autoreview status --help)
        autoreview --help | --version
 
 Run it inside a GitHub checkout. A PR is ready for review when something on
@@ -35,7 +38,9 @@ comments and CI, as it needs. F fixes each of your PRs that needs it, once.
 Autofix is on for all of them when the view opens: a PR is fixed again each
 time it changes and needs work. mine.autofix = false in the settings starts
 the view with it off. a turns autofix off or on for the selected PR,
-and A autofixes all of them, or none. An approved PR gets only its conflicts
+and A autofixes all of them, or none. A PR you turn off stays off in later
+runs, until you turn it on. autoreview autofix off PR does the same from
+another terminal. An approved PR gets only its conflicts
 fixed by autofix. d shows Dependabot's open PRs there too: f and F fix them
 as they fix yours, and autofix for all leaves them alone until a turns it on
 for one. Each fix runs in a worktree, with the

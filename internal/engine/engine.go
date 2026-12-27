@@ -61,6 +61,9 @@ type Config struct {
 	// AutofixCap is the most fixes one of your PRs gets in a row while
 	// nobody else acts on it. Zero means babysit.MaxStreak.
 	AutofixCap int
+	// AutofixOff is the PRs a person turned autofix off for in an earlier
+	// run, or while none was open.
+	AutofixOff []int
 	// AutofixApproved is what autofix still fixes on one of your PRs once
 	// it is approved.
 	AutofixApproved babysit.OnApproved
@@ -144,8 +147,16 @@ type Deps struct {
 	Restage func() error
 	// Record keeps a finished review in the ledger. It is nil when the
 	// ledger is off. It and Restage run on the engine's goroutine: they
-	// are the writes to files that the goroutine makes itself.
+	// are, with KeepAutofix, the writes to files that the goroutine makes
+	// itself. AutofixOff is its one read.
 	Record func(Finished) error
+	// KeepAutofix remembers for later runs that autofix is off for a PR, or
+	// that it is on again. It may be nil.
+	KeepAutofix func(pr int, off bool) error
+	// AutofixOff reads those PRs again at each look, so a run hears of one
+	// that was turned off where its socket could not be reached, or in
+	// another view. It may be nil.
+	AutofixOff func() ([]int, error)
 	// Prepare makes the worktree a task runs in, and Finish gives it back
 	// or says why it is kept. Pushed reads whether a PR's head moved from a
 	// commit. TaskRefusal says why a kind of task cannot run, or is empty.
@@ -157,6 +168,7 @@ type Deps struct {
 	// Reopen makes an ended task's worktree again where it was, so its
 	// session can be resumed. It is nil when the run makes no worktrees.
 	Reopen      func(ctx context.Context, r task.Request) (worktree.Prepared, error)
+	OriginHeads func(context.Context, []string) map[string]string
 	Pushed      func(ctx context.Context, pr int, before string) (string, bool)
 	TaskRefusal func(k task.Kind) string
 	// Marks puts a reaction on a PR while its review runs. It is nil under
@@ -170,6 +182,10 @@ type Deps struct {
 	// approval stops at a risk. It is nil when the run checks nothing, and
 	// then the review alone rates the risk.
 	Risk func(ctx context.Context, pr prs.PR) review.RiskCheck
+	// Review reads the review the repository defines for one head of a PR.
+	// It is nil when the run reads none, and then every PR gets the
+	// standard review.
+	Review func(ctx context.Context, pr prs.PR) review.RepoReview
 	// Journal takes each event as it happens. It must not block: the
 	// engine calls it from its own goroutine. It may be nil.
 	Journal func(Event)
@@ -205,6 +221,9 @@ type Engine struct {
 	// quitting is set when the run is told to end. A reviewer's monitor
 	// reads it, to skip the questions nobody will wait for.
 	quitting atomic.Bool
+	// overheard takes each note while a command that wants an answer is
+	// carried out. Only the engine's goroutine touches it.
+	overheard func(note string)
 }
 
 // New makes an engine. Nothing happens until Run.
@@ -213,7 +232,7 @@ func New(cfg Config, deps Deps) *Engine {
 	e.current.Store(&Snapshot{
 		Phase: Idle, Looking: true, Repo: cfg.Repo, Authors: cfg.Authors, Watch: cfg.Watch, RunDir: deps.Run.Root, Focus: cfg.Focus,
 		Watching: cfg.Watching, Rest: cfg.Rest, Refusals: e.refusals(),
-		AutofixApproved: cfg.AutofixApproved,
+		AutofixApproved: cfg.AutofixApproved, Babysit: babysit.State{}.Without(cfg.AutofixOff),
 	})
 	return e
 }
@@ -248,11 +267,11 @@ type run struct {
 	// remembers about each PR it reviewed.
 	listing prs.Listing
 	track   queue.Track
-	// asks is what the run found when it asked about rebasing each
-	// Dependabot PR, for the head it asked about.
-	asks map[int]queue.Ask
 	// risks is what each PR's risk script said, for the head it rated.
 	risks map[int]riskAsk
+	// reviews is the repository's review for each PR, for the head it was
+	// read at.
+	reviews map[int]reviewAsk
 	// idle counts the looks in a row that found nothing to review.
 	// passEnded says a pass ended since the last look: the look straight
 	// after a pass is not idle, it is the first chance to see an answer.
@@ -270,13 +289,15 @@ type run struct {
 	// jobs is the reviews of the newest pass, with what the engine alone
 	// knows about each.
 	jobs []job
-	// tasks is every task of the run on your own PRs.
-	tasks []taskJob
-	pass  rundir.Pass
-	// requested is the PRs a person asked for while a pass was running,
-	// for the pass after it.
-	requested []int
-	code      int
+	// A look started before a fix ended can still return the old commit.
+	refreshAfterFix bool
+	tasks           []taskJob
+	pass            rundir.Pass
+	// An immediate refresh after a push must not start autofix.
+	refreshOnly bool
+	// A replacement look must still check the other branches for autofix.
+	deferAutofix map[string]bool
+	code         int
 	// namedChecked says the PRs a person named were checked against the
 	// list, and absent says one of them is not on it.
 	namedChecked, absent bool
@@ -331,15 +352,21 @@ func (e *Engine) handle(w workers, r run, in input) run {
 		return e.quit(w, r)
 	case listed:
 		r.pending--
-		r = e.askRisks(w, e.askRebases(w, e.withListing(r, in)))
+		r = e.askReviews(w, e.askRisks(w, e.askRebases(w, e.withListing(r, in))))
 	case rebaseAnswered:
 		r.pending--
 		return e.rebaseAnswered(r, in)
 	case riskChecked:
 		r.pending--
 		return riskCheckedInto(r, in)
+	case reviewPicked:
+		r.pending--
+		return reviewPickedInto(r, in)
 	case mineListed:
 		r.pending--
+		if r.refreshOnly || r.refreshAfterFix {
+			return mineRefreshedInto(r, mineRefreshed(in))
+		}
 		return e.mineListed(w, r, in)
 	case mineRefreshed:
 		return mineRefreshedInto(r, in)
@@ -352,7 +379,7 @@ func (e *Engine) handle(w workers, r run, in input) run {
 	case ReviewNow:
 		return e.reviewNow(w, r, in.PR)
 	case StopJob:
-		return e.stopJob(r, in.PR)
+		return e.stopJob(w, r, in.PR)
 	case Ask:
 		return e.ask(w, r, in)
 	case answered:
@@ -363,13 +390,22 @@ func (e *Engine) handle(w workers, r run, in input) run {
 	case SetWatch:
 		return e.setWatch(w, r, in.On)
 	case LookNow:
+		if r.refreshOnly && r.snap.Looking {
+			r.refreshOnly = false
+			r.refreshAfterFix = true
+		}
 		return e.lookNow(w, r)
 	case IncludeBots:
 		return e.includeBots(w, r, in.On)
+	case TakeOver:
+		return e.takeOver(w, r, in)
 	case RunTask:
 		return e.requestTask(w, r, in.Request)
 	case Babysit:
-		return e.setBabysit(w, r, in.Change)
+		r, _ = e.setBabysit(w, r, in.Change)
+		return r
+	case Asked:
+		return e.asked(w, r, in)
 	case FixAll:
 		return e.fixAll(w, r)
 	case taskReady:
@@ -450,6 +486,9 @@ func (e *Engine) publish(r run) {
 
 // journal records an event, when anything is listening.
 func (e *Engine) journal(ev Event) {
+	if note, ok := ev.(Noted); ok && e.overheard != nil {
+		e.overheard(note.Text)
+	}
 	if e.deps.Journal != nil {
 		e.deps.Journal(ev)
 	}

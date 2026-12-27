@@ -8,7 +8,6 @@ package tui
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
@@ -32,11 +31,16 @@ type Engine interface {
 type Actions struct {
 	// Open opens one PR in the browser.
 	Open func(ctx context.Context, pr int) error
-	// OpenTab opens a new terminal tab that runs command, and says which
-	// terminal it used.
+	// OpenTab runs command in a new terminal, and says where it runs, as in
+	// "a new cmux tab", or how to attach to it.
 	OpenTab func(ctx context.Context, label, command string) (where string, err error)
 	// ResumeCommand writes the command line that reopens a review in dir.
 	ResumeCommand func(dir, reopen string) string
+	// EarlierSession finds the session of PR pr's last review in this
+	// checkout, from a run before this one, or says why there is none.
+	// older says a newer review exists that cannot be resumed here. It reads
+	// files and the process table, so the view calls it off the update loop.
+	EarlierSession func(ctx context.Context, pr int) (id string, older bool, err error)
 	// Transcript finds the transcript of a session, for the activity of a
 	// review that is running.
 	Transcript func(id string) (string, bool)
@@ -81,14 +85,18 @@ type Model struct {
 	eng Engine
 	act Actions
 
-	snap *engine.Snapshot
-	now  time.Time
-	lay  layout
+	snap    *engine.Snapshot
+	reviews []reviewRow
+	mine    []mineRow
+	numbers [2][]int
+	now     time.Time
+	lay     layout
 
-	tab     tab
-	cursors [2]cursor
-	side    side
-	pane    viewport.Model
+	tab       tab
+	cursors   [2]cursor
+	side      side
+	pane      viewport.Model
+	paneLines []string
 	// paneKey names what the right pane shows. A different key means a
 	// different PR or side, and the pane starts from its top again.
 	paneKey string
@@ -123,6 +131,8 @@ type Model struct {
 	// reopens is the removed worktrees r asked to make again, whose tab
 	// opens when the engine says each is back.
 	reopens []reopenWait
+	// seeking is the PRs whose last review r looks for or just opened.
+	seeking []seek
 	// dark is true on a dark terminal. It picks the colors of a rendered
 	// review.
 	dark bool
@@ -130,11 +140,9 @@ type Model struct {
 
 // New makes the view for a run.
 func New(eng Engine, act Actions) Model {
-	snap := eng.Snapshot()
 	m := Model{
 		eng:   eng,
 		act:   act,
-		snap:  snap,
 		now:   time.Now(),
 		pane:  viewport.New(),
 		spin:  spinner.New(spinner.WithSpinner(spinner.MiniDot)),
@@ -142,6 +150,7 @@ func New(eng Engine, act Actions) Model {
 		mouse: true,
 		dark:  true,
 	}
+	m = m.withSnapshot(eng.Snapshot())
 	m.input.Prompt = ""
 	m.spinning = m.busy()
 	return m
@@ -162,10 +171,13 @@ type copiedMsg struct{ err error }
 
 type resumedMsg struct {
 	pr int
-	// what is "review" or "task".
+	// what is "review", "last review", "older review" or "task".
 	what  string
 	where string
 	err   error
+	// earlier is a review from a run before this one. older says a newer
+	// review of the PR cannot be resumed here.
+	earlier, older bool
 }
 
 // Init starts what the view waits on: the engine's next change, the clock,
@@ -185,10 +197,12 @@ func (m Model) busy() bool {
 	if m.snap.Looking {
 		return true
 	}
-	for _, job := range append(slices.Clone(m.snap.Jobs), m.snap.Tasks...) {
-		switch job.State {
-		case engine.JobRunning, engine.JobFinishing, engine.JobPreparing:
-			return true
+	for _, jobs := range [][]engine.Job{m.snap.Jobs, m.snap.Tasks} {
+		for i := range jobs {
+			switch jobs[i].State {
+			case engine.JobRunning, engine.JobFinishing, engine.JobPreparing:
+				return true
+			}
 		}
 	}
 	return false
@@ -242,38 +256,39 @@ func tick() tea.Cmd {
 	return tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
 
-func (m Model) reviews() []reviewRow {
-	return reviewRowsOf(m.snap)
-}
-
-func (m Model) rows(t tab) []listRow {
-	if t == tabMine {
-		return mineListRows(mineRowsOf(m.snap), m.snap.Babysit, m.now, m.spin.View())
+// Only a new snapshot can change the row order. Navigation and search
+// need the PR numbers even when most of the rows are off screen.
+func (m Model) withSnapshot(s *engine.Snapshot) Model {
+	m.snap = s
+	m.reviews = reviewRowsOf(s)
+	m.mine = mineRowsOf(s)
+	reviews := make([]int, len(m.reviews))
+	for i, row := range m.reviews {
+		reviews[i] = row.pr
 	}
-	return reviewListRows(m.reviews(), m.now, m.spin.View())
+	mine := make([]int, len(m.mine))
+	for i, row := range m.mine {
+		mine[i] = row.pr.Number
+	}
+	m.numbers = [2][]int{tabReview: reviews, tabMine: mine}
+	return m
 }
 
 // selected is the PR under the cursor on the tab that is shown.
 func (m Model) selected() (int, bool) {
-	rows := m.rows(m.tab)
+	rows := m.numbers[m.tab]
 	if len(rows) == 0 {
 		return 0, false
 	}
-	return rows[indexOf(rows, m.cursors[m.tab].pr)].pr, true
+	return rows[indexOf(rows, m.cursors[m.tab].pr)], true
 }
 
 // selectedReview is the row under the cursor on the Review tab.
 func (m Model) selectedReview() (reviewRow, bool) {
-	pr, ok := m.selected()
-	if !ok || m.tab != tabReview {
+	if m.tab != tabReview || len(m.reviews) == 0 {
 		return reviewRow{}, false
 	}
-	for _, row := range m.reviews() {
-		if row.pr == pr {
-			return row, true
-		}
-	}
-	return reviewRow{}, false
+	return m.reviews[indexOf(m.numbers[tabReview], m.cursors[tabReview].pr)], true
 }
 
 func (m Model) flashed(text string) Model {

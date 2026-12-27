@@ -52,10 +52,10 @@ func resolveModel(source ledger.Source, roster []seat) (key, bool) {
 
 // resolveName places a source that is only a name. The synthesis writes the
 // name the run gave the panelist, so that match comes first. It also names a
-// panelist by its model alone ("glm-5.3"), by backend and model
-// ("opencode-glm-5.3") when the run called it plain "opencode", by a bare
+// panelist by its model alone ("qwen3.7-max"), by backend and model
+// ("opencode-qwen3.7-max") when the run called it plain "opencode", by a bare
 // backend ("claude") when one panelist was on it, and by the model's family
-// ("glm") when one was on the panel.
+// ("qwen3.7") when one was on the panel.
 func resolveName(written string, roster []seat) (key, bool) {
 	name := tidy(written)
 	for _, s := range roster {

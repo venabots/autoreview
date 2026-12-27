@@ -139,12 +139,12 @@ func TestAnAnswerThatKeepsTheDefaultIsNotAChoice(t *testing.T) {
 // file now carries it: the variable can go.
 func TestAPanelKeptFromTheShellIsWrittenToTheFile(t *testing.T) {
 	s := start()
-	s.Getenv = shell(map[string]string{cli.EnvPanelists: "codex:gpt-5.6-sol opencode:zai/glm-5.3"})
+	s.Getenv = shell(map[string]string{cli.EnvPanelists: "codex:gpt-5.6-sol opencode:opencode-go/qwen3.7-max"})
 	got, out, err := askWith(t, s, "claude", "0", "", "1", "3", "30m", "2m", "y", "3", "1", "2", save)
 	if err != nil {
 		t.Fatalf("Ask: %v\n%s", err, out)
 	}
-	if want := []string{"codex:gpt-5.6-sol", "opencode:zai/glm-5.3"}; !reflect.DeepEqual(got.Panelists, want) || !got.Set["panel.panelists"] {
+	if want := []string{"codex:gpt-5.6-sol", "opencode:opencode-go/qwen3.7-max"}; !reflect.DeepEqual(got.Panelists, want) || !got.Set["panel.panelists"] {
 		t.Errorf("Panelists = %q, Set = %v, want %q chosen", got.Panelists, got.Set, want)
 	}
 }

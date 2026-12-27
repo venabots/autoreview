@@ -21,12 +21,7 @@ func Line(s string) string {
 // they are not the risk, and dropping tabs would corrupt every Go or
 // Makefile snippet a reviewer quotes.
 func Block(s string) string {
-	lines := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
-	clean := make([]string, len(lines))
-	for i, line := range lines {
-		clean[i] = strings.Map(dropRiskyKeepTab, line)
-	}
-	return strings.Join(clean, "\n")
+	return strings.Map(dropRiskyInBlock, strings.TrimSuffix(s, "\n"))
 }
 
 // Styled is the same filter over text that a renderer has already styled.
@@ -103,8 +98,8 @@ func dropRisky(r rune) rune {
 	return r
 }
 
-func dropRiskyKeepTab(r rune) rune {
-	if r == '\t' {
+func dropRiskyInBlock(r rune) rune {
+	if r == '\t' || r == '\n' {
 		return r
 	}
 	return dropRisky(r)
